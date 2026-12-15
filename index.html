@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Private family Pet Passport, veterinary health hub, travel compliance tracker, boarding readiness, and care guides backed by Google Drive.">
+  <meta name="theme-color" content="#1B324B" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#11161C" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Miles &amp; Poppy">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <title>Miles &amp; Poppy — Family Pet Passport</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg">
+  <link rel="apple-touch-icon" href="./assets/icons/icon.svg">
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/base.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/print.css" media="print">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to content</a>
+
+  <div id="app" class="app-root" aria-live="polite">
+    <div class="boot-screen">
+      <div class="boot-emblem" aria-hidden="true">
+        <img src="./assets/icons/icon.svg" alt="" width="64" height="64">
+      </div>
+      <p class="boot-label">Loading Miles &amp; Poppy…</p>
+    </div>
+  </div>
+
+  <!-- Native <dialog> modal host for accessible forms and previews -->
+  <dialog id="app-dialog" class="pp-dialog" aria-modal="true"></dialog>
+
+  <!-- Printable client-side PDF export root (hidden on screen, shown in @media print) -->
+  <section id="print-sheet" class="print-sheet" aria-hidden="true"></section>
+
+  <!-- Toast notifications -->
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

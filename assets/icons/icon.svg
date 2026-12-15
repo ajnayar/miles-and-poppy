@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Miles &amp; Poppy Emblem">
+  <rect width="512" height="512" rx="112" fill="#1B324B"/>
+  <rect x="44" y="44" width="424" height="424" rx="76" fill="none" stroke="#C9A255" stroke-width="8" opacity="0.72"/>
+  <rect x="64" y="64" width="384" height="384" rx="60" fill="none" stroke="#C9A255" stroke-width="2.5" opacity="0.38"/>
+  <g fill="#E5C882">
+    <ellipse cx="182" cy="198" rx="30" ry="38" transform="rotate(-18 182 198)"/>
+    <ellipse cx="256" cy="166" rx="31" ry="40"/>
+    <ellipse cx="330" cy="198" rx="30" ry="38" transform="rotate(18 330 198)"/>
+    <ellipse cx="144" cy="272" rx="25" ry="33" transform="rotate(-32 144 272)"/>
+    <ellipse cx="368" cy="272" rx="25" ry="33" transform="rotate(32 368 272)"/>
+    <path d="M256 232c-46 0-86 38-86 78 0 30 22 48 52 48 16 0 24-6 34-6s18 6 34 6c30 0 52-18 52-48 0-40-40-78-86-78z"/>
+  </g>
+  <line x1="168" y1="400" x2="344" y2="400" stroke="#C9A255" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+</svg>

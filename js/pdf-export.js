@@ -1,0 +1,288 @@
+/* ==========================================================================
+   Client-Side Vector PDF Export (Zero External Libraries, 100% Private)
+   Renders crisp @media print sheets for:
+   1. International Pet Passport & Vaccination Summary
+   2. Boarding Kennel Readiness Packet
+   3. Emergency & Family Sitter Care Sheet
+   ========================================================================== */
+
+import {
+  escapeHtml,
+  evaluateBoardingReadiness,
+  formatAge,
+  formatDate,
+  formatWeight,
+  getDueStatus,
+  todayISO,
+} from './utils.js';
+
+export function exportPetPDF(pet, kind, settings) {
+  const sheet = document.getElementById('print-sheet');
+  if (!sheet || !pet) return;
+
+  const df = settings.dateFormat;
+  const generated = formatDate(todayISO(), df);
+
+  if (kind === 'care') {
+    sheet.innerHTML = buildCareSheetHTML(pet, generated);
+  } else if (kind === 'kennel') {
+    sheet.innerHTML = buildKennelPacketHTML(pet, df, settings.weightUnit, generated);
+  } else {
+    sheet.innerHTML = buildPassportSummaryHTML(pet, df, settings.weightUnit, generated);
+  }
+
+  sheet.setAttribute('aria-hidden', 'false');
+  const prevTitle = document.title;
+  document.title = `MilesAndPoppy_${pet.name}_${kind}_${todayISO()}`;
+  window.print();
+  setTimeout(() => {
+    document.title = prevTitle;
+    sheet.setAttribute('aria-hidden', 'true');
+  }, 400);
+}
+
+function buildPassportSummaryHTML(pet, df, weightUnit, generated) {
+  const pp = pet.passport || {};
+  const latestVisit = [...(pet.visits || [])]
+    .filter((v) => v.weightLbs)
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+
+  return `
+    <div class="ps-header">
+      <div>
+        <div class="ps-kicker">International Pet Passport &amp; Vaccination Summary</div>
+        <h1 class="ps-title">${escapeHtml(pet.name)} — ${escapeHtml(pet.breed || pet.species)}</h1>
+      </div>
+      <div style="text-align:right;">
+        <div class="ps-field-label">Passport Number</div>
+        <div class="ps-field-val">${escapeHtml(pp.passportNumber || 'UNASSIGNED')}</div>
+      </div>
+    </div>
+
+    <div class="ps-hero">
+      <img class="ps-photo" src="${escapeHtml(pet.photoUrl || './assets/icons/icon.svg')}" alt="">
+      <div class="ps-grid">
+        <div><div class="ps-field-label">Species / Breed</div><div class="ps-field-val">${escapeHtml(pet.species)} · ${escapeHtml(pet.breed)}</div></div>
+        <div><div class="ps-field-label">Date of Birth / Age</div><div class="ps-field-val">${escapeHtml(formatDate(pet.dob, df))} (${escapeHtml(formatAge(pet.dob))})</div></div>
+        <div><div class="ps-field-label">Sex</div><div class="ps-field-val">${escapeHtml(pet.sex || '—')}</div></div>
+        <div><div class="ps-field-label">ISO Microchip #</div><div class="ps-field-val">${escapeHtml(pp.microchipNumber || '—')}</div></div>
+        <div><div class="ps-field-label">Implant Date &amp; Location</div><div class="ps-field-val">${escapeHtml(formatDate(pp.microchipDate, df))} · ${escapeHtml(pp.microchipLocation || '—')}</div></div>
+        <div><div class="ps-field-label">Current Weight</div><div class="ps-field-val">${escapeHtml(formatWeight(latestVisit?.weightLbs, weightUnit))}</div></div>
+        <div><div class="ps-field-label">Coat &amp; Markings</div><div class="ps-field-val">${escapeHtml(pet.coatColor || '—')} ${pet.markings ? `· ${escapeHtml(pet.markings)}` : ''}</div></div>
+        <div><div class="ps-field-label">Issuing Vet</div><div class="ps-field-val">${escapeHtml(pp.issuingVet || '—')}</div></div>
+        <div><div class="ps-field-label">Owner &amp; Phone</div><div class="ps-field-val">${escapeHtml(pp.ownerPrimary || '—')} · ${escapeHtml(pp.ownerPhone || '')}</div></div>
+      </div>
+    </div>
+
+    <div class="ps-section">
+      <h2>Vaccination Records</h2>
+      <table class="ps-table">
+        <thead>
+          <tr><th>Vaccine</th><th>Date Given</th><th>Valid Until</th><th>Brand &amp; Lot #</th><th>Clinic</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          ${(pet.vaccines || [])
+            .map((v) => {
+              const st = getDueStatus(v.nextDueDate);
+              return `<tr>
+                <td><strong>${escapeHtml(v.name)}</strong></td>
+                <td>${escapeHtml(formatDate(v.dateGiven, df))}</td>
+                <td>${escapeHtml(formatDate(v.nextDueDate, df))}</td>
+                <td>${escapeHtml(v.brand || '—')} ${v.lotNumber ? `(${escapeHtml(v.lotNumber)})` : ''}</td>
+                <td>${escapeHtml(v.vetClinic || '—')}</td>
+                <td>${escapeHtml(st.label)}</td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>
+
+    ${
+      pet.titerTests?.length
+        ? `<div class="ps-section">
+             <h2>Rabies Serological / FAVN Titer Tests</h2>
+             <table class="ps-table">
+               <thead><tr><th>Sample Date</th><th>Laboratory</th><th>Result (IU/mL)</th><th>Certificate #</th><th>Status</th></tr></thead>
+               <tbody>
+                 ${pet.titerTests
+                   .map(
+                     (t) => `<tr>
+                       <td>${escapeHtml(formatDate(t.sampleDate, df))}</td>
+                       <td>${escapeHtml(t.labName)}</td>
+                       <td>${escapeHtml(t.resultIuMl)}</td>
+                       <td>${escapeHtml(t.certificateNo || '—')}</td>
+                       <td>${escapeHtml(t.status || '')}</td>
+                     </tr>`
+                   )
+                   .join('')}
+               </tbody>
+             </table>
+           </div>`
+        : ''
+    }
+
+    <div class="ps-section">
+      <h2>Veterinary &amp; Insurance Contacts</h2>
+      <table class="ps-table">
+        <thead><tr><th>Role</th><th>Clinic / Provider</th><th>Contact</th><th>Address / Policy</th></tr></thead>
+        <tbody>
+          ${(pet.vets || [])
+            .map(
+              (v) => `<tr>
+                <td>${escapeHtml(v.role)}</td>
+                <td><strong>${escapeHtml(v.clinic)}</strong> (${escapeHtml(v.name || '')})</td>
+                <td>${escapeHtml(v.phone || '')}</td>
+                <td>${escapeHtml(v.address || '')}</td>
+              </tr>`
+            )
+            .join('')}
+          ${
+            pp.insuranceProvider
+              ? `<tr><td>Pet Insurance</td><td><strong>${escapeHtml(pp.insuranceProvider)}</strong></td><td>${escapeHtml(pp.insurancePhone || '')}</td><td>Policy: ${escapeHtml(pp.insurancePolicy || '—')}</td></tr>`
+              : ''
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ps-footer">
+      <span>Generated locally by Miles &amp; Poppy (zero cloud transmission) · ${escapeHtml(pet.householdName)}</span>
+      <span>Printed ${escapeHtml(generated)}</span>
+    </div>
+  `;
+}
+
+function buildKennelPacketHTML(pet, df, weightUnit, generated) {
+  const pp = pet.passport || {};
+  const fac = (pet.boardingFacilities || [])[0];
+  const reqs = fac?.requiredVaccines?.length ? fac.requiredVaccines : ['Rabies', 'DHPP', 'Bordetella'];
+  const check = evaluateBoardingReadiness(pet, reqs, todayISO());
+  const cg = pet.careGuide || {};
+
+  return `
+    <div class="ps-header">
+      <div>
+        <div class="ps-kicker">Boarding Kennel Readiness Packet</div>
+        <h1 class="ps-title">${escapeHtml(pet.name)} (${escapeHtml(pet.breed)})</h1>
+      </div>
+      <div style="text-align:right;">
+        <div class="ps-field-label">Microchip #</div>
+        <div class="ps-field-val">${escapeHtml(pp.microchipNumber || '—')}</div>
+      </div>
+    </div>
+
+    <div class="ps-alert">
+      <strong>Allergies &amp; Forbidden Foods:</strong> ${escapeHtml(cg.forbiddenFoods || 'None specified')}
+      ${(pet.allergies || []).length ? ` · <strong>Medical Allergies:</strong> ${escapeHtml(pet.allergies.join(', '))}` : ''}
+    </div>
+
+    <div class="ps-section">
+      <h2>Kennel Vaccination Compliance (${escapeHtml(fac?.name || 'Standard Boarding')})</h2>
+      <table class="ps-table">
+        <thead><tr><th>Required Vaccine</th><th>Verification</th><th>Valid Until</th><th>Lot # / Clinic</th></tr></thead>
+        <tbody>
+          ${check.results
+            .map(
+              (r) => `<tr>
+                <td><strong>${escapeHtml(r.required)}</strong></td>
+                <td>${r.status === 'pass' ? 'VERIFIED CURRENT' : r.status.toUpperCase()}</td>
+                <td>${escapeHtml(r.record ? formatDate(r.record.nextDueDate, df) : '—')}</td>
+                <td>${escapeHtml(r.record?.lotNumber || '—')} · ${escapeHtml(r.record?.vetClinic || '')}</td>
+              </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ps-section">
+      <h2>Feeding, Medications &amp; Behavior Instructions</h2>
+      <table class="ps-table">
+        <tbody>
+          <tr><th style="width:28%;">Food Brand</th><td>${escapeHtml(cg.foodBrand || '—')}</td></tr>
+          <tr><th>Meal Schedule</th><td>${escapeHtml(cg.feedingSchedule || '—')}</td></tr>
+          <tr><th>Medications</th><td>${escapeHtml(cg.medInstructions || 'None')}</td></tr>
+          <tr><th>Behavior &amp; Quirks</th><td>${escapeHtml(cg.behaviorQuirks || '—')}</td></tr>
+          <tr><th>Emergency Notes</th><td>${escapeHtml(cg.emergencyNotes || '—')}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ps-section">
+      <h2>Owner &amp; Emergency Veterinary Authorization</h2>
+      <table class="ps-table">
+        <tbody>
+          <tr><th style="width:28%;">Owners</th><td>${escapeHtml(pp.ownerPrimary || '—')} · ${escapeHtml(pp.ownerPhone || '')}</td></tr>
+          ${(pet.vets || [])
+            .map(
+              (v) => `<tr><th>${escapeHtml(v.role)}</th><td>${escapeHtml(v.clinic)} — ${escapeHtml(v.phone || '')} (${escapeHtml(v.address || '')})</td></tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ps-footer">
+      <span>Miles &amp; Poppy Boarding Packet · ${escapeHtml(pet.name)} (${escapeHtml(formatWeight(pet.visits?.[pet.visits.length - 1]?.weightLbs, weightUnit))})</span>
+      <span>Printed ${escapeHtml(generated)}</span>
+    </div>
+  `;
+}
+
+function buildCareSheetHTML(pet, generated) {
+  const cg = pet.careGuide || {};
+  const pp = pet.passport || {};
+  return `
+    <div class="ps-header">
+      <div>
+        <div class="ps-kicker">Emergency &amp; Family Sitter Care Sheet</div>
+        <h1 class="ps-title">${escapeHtml(pet.name)} — ${escapeHtml(pet.breed)}</h1>
+      </div>
+      <div style="text-align:right;">
+        <div class="ps-field-label">Owner Phone</div>
+        <div class="ps-field-val">${escapeHtml(pp.ownerPhone || '—')}</div>
+      </div>
+    </div>
+
+    <div class="ps-alert">
+      <strong>DO NOT FEED / ALLERGIES:</strong> ${escapeHtml(cg.forbiddenFoods || 'Standard toxic foods (grapes, chocolate, xylitol, onions)')}
+      ${(pet.allergies || []).length ? `<br><strong>Allergies:</strong> ${escapeHtml(pet.allergies.join(', '))}` : ''}
+    </div>
+
+    <div class="ps-section">
+      <h2>Daily Routine</h2>
+      <table class="ps-table">
+        <tbody>
+          <tr><th style="width:26%;">Food &amp; Brand</th><td>${escapeHtml(cg.foodBrand || '—')}</td></tr>
+          <tr><th>Feeding Times</th><td>${escapeHtml(cg.feedingSchedule || '—')}</td></tr>
+          <tr><th>Approved Treats</th><td>${escapeHtml(cg.treatsAllowed || '—')}</td></tr>
+          <tr><th>Medications</th><td>${escapeHtml(cg.medInstructions || 'None')}</td></tr>
+          <tr><th>Walk &amp; Potty</th><td>${escapeHtml(cg.walkRoutine || '—')}</td></tr>
+          <tr><th>Quirks &amp; Tips</th><td>${escapeHtml(cg.behaviorQuirks || '—')}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ps-section">
+      <h2>Emergency Protocol &amp; Contacts</h2>
+      <p style="margin:0 0 8px;">${escapeHtml(cg.emergencyNotes || 'Call owners and primary vet immediately.')}</p>
+      <table class="ps-table">
+        <thead><tr><th>Contact</th><th>Name / Clinic</th><th>Phone</th><th>Address</th></tr></thead>
+        <tbody>
+          <tr><td>Owners</td><td>${escapeHtml(pp.ownerPrimary || '—')}</td><td><strong>${escapeHtml(pp.ownerPhone || '—')}</strong></td><td>${escapeHtml(pp.ownerAddress || '')}</td></tr>
+          ${(pet.vets || [])
+            .map(
+              (v) => `<tr><td>${escapeHtml(v.role)}</td><td>${escapeHtml(v.clinic)}</td><td><strong>${escapeHtml(v.phone || '')}</strong></td><td>${escapeHtml(v.address || '')}</td></tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ps-footer">
+      <span>Miles &amp; Poppy Family Care Guide · Microchip ${escapeHtml(pp.microchipNumber || '—')}</span>
+      <span>Printed ${escapeHtml(generated)}</span>
+    </div>
+  `;
+}

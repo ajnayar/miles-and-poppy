@@ -1,0 +1,515 @@
+/* ==========================================================================
+   PawPort Main Controller — App Shell, Routing, Event Delegation, PWA Boot
+   ========================================================================== */
+
+import { icon } from './icons.js';
+import { exportPetPDF } from './pdf-export.js';
+import { unpinTravelDocument } from './storage.js';
+import {
+  applyDemoRoleSim,
+  bootStore,
+  canEditPet,
+  connectGoogleDrive,
+  enterDemoMode,
+  getActivePet,
+  notify,
+  refreshPinnedDocs,
+  resolveDocumentBlob,
+  savePet,
+  signOutAndWipe,
+  store,
+  subscribe,
+  syncFromGoogleDrive,
+  togglePinDocument,
+  updateSettings,
+} from './store.js';
+import { buildICS, collectReminders, escapeHtml } from './utils.js';
+import { renderAuthView } from './views/auth.js';
+import { renderBoardingView } from './views/boarding.js';
+import { renderHealthView } from './views/health.js';
+import { openDocumentPreviewModal, openModal } from './views/modals.js';
+import { renderOverviewView } from './views/overview.js';
+import { renderPassportView } from './views/passport.js';
+import { renderRemindersView } from './views/reminders.js';
+import { renderSettingsView } from './views/settings.js';
+
+const NAV_ITEMS = [
+  { id: 'overview', label: 'Family Hub', short: 'Hub', ic: 'home' },
+  { id: 'passport', label: 'Pet Passport', short: 'Passport', ic: 'passport' },
+  { id: 'health', label: 'Health Hub', short: 'Health', ic: 'heart' },
+  { id: 'boarding', label: 'Boarding & Care', short: 'Boarding', ic: 'boarding' },
+  { id: 'reminders', label: 'Reminders', short: 'Alerts', ic: 'bell' },
+  { id: 'settings', label: 'Settings', short: 'Settings', ic: 'settings' },
+];
+
+export function showToast(message, isError = false) {
+  const region = document.getElementById('toast-region');
+  if (!region) return;
+  const el = document.createElement('div');
+  el.className = `toast${isError ? ' error' : ''}`;
+  el.textContent = message;
+  region.appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+function downloadTextFile(filename, content, mime = 'text/calendar;charset=utf-8') {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderActiveView() {
+  switch (store.activeView) {
+    case 'passport':
+      return renderPassportView(store);
+    case 'health':
+      return renderHealthView(store);
+    case 'boarding':
+      return renderBoardingView(store);
+    case 'reminders':
+      return renderRemindersView(store);
+    case 'settings':
+      return renderSettingsView(store);
+    default:
+      return renderOverviewView(store);
+  }
+}
+
+function renderApp() {
+  const root = document.getElementById('app');
+  if (!root) return;
+
+  if (store.mode === 'auth') {
+    root.innerHTML = renderAuthView(store);
+    return;
+  }
+
+  const activePet = getActivePet();
+  const urgentCount = collectReminders(store.pets).filter(
+    (r) => r.days !== null && r.days <= 7
+  ).length;
+  const initial = (store.user?.name || 'F').trim().charAt(0).toUpperCase();
+
+  root.innerHTML = `
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Primary navigation">
+        <div class="brand-lockup">
+          <img src="./assets/icons/icon.svg" alt="" width="36" height="36">
+          <div>
+            <div class="brand-title">Miles &amp; Poppy</div>
+            <div class="brand-sub">Family Pet Passport</div>
+          </div>
+        </div>
+
+        <ul class="nav-list">
+          ${NAV_ITEMS.map(
+            (item) => `
+            <li>
+              <button
+                type="button"
+                class="nav-item-btn"
+                data-action="nav"
+                data-view="${item.id}"
+                aria-current="${store.activeView === item.id ? 'page' : 'false'}"
+              >
+                ${icon(item.ic)}
+                <span>${item.label}</span>
+                ${item.id === 'reminders' && urgentCount > 0 ? `<span class="nav-badge">${urgentCount}</span>` : ''}
+              </button>
+            </li>`
+          ).join('')}
+        </ul>
+
+        <div class="sidebar-section-label">Family Pets</div>
+        <div class="sidebar-pet-list">
+          ${store.pets
+            .map(
+              (p) => `
+              <button
+                type="button"
+                class="sidebar-pet-btn ${activePet?.id === p.id ? 'active' : ''}"
+                data-action="select-pet"
+                data-pet-id="${escapeHtml(p.id)}"
+              >
+                <img class="sidebar-pet-avatar" src="${escapeHtml(p.photoUrl || './assets/icons/icon.svg')}" alt="" width="30" height="30">
+                <div class="sidebar-pet-meta">
+                  <div class="sidebar-pet-name">${escapeHtml(p.name)}</div>
+                  <div class="sidebar-pet-house">${escapeHtml(p.householdName)}</div>
+                </div>
+              </button>`
+            )
+            .join('')}
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="user-pill">
+            <div class="user-initial" aria-hidden="true">${escapeHtml(initial)}</div>
+            <div class="user-meta">
+              <div class="user-name">${escapeHtml(store.user?.name || 'Family Member')}</div>
+              <div class="user-role">${store.mode === 'demo' ? 'Interactive Demo Mode' : 'Google Drive Connected'}</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main-column">
+        ${
+          store.isOffline
+            ? `<div class="mode-banner offline">
+                 <span><strong>Offline Mode:</strong> Showing cached text records &amp; pinned Offline Travel Pack scans.</span>
+               </div>`
+            : store.mode === 'demo'
+              ? `<div class="mode-banner">
+                   <span><strong>Interactive Demo Mode</strong> — Explore all screens safely with sample family dogs. Zero data leaves your browser.</span>
+                   <button type="button" class="btn btn-sm" data-action="go-auth">Connect Real Google Drive</button>
+                 </div>`
+              : ''
+        }
+
+        <header class="topbar">
+          <div class="topbar-left">
+            <div class="mobile-brand">
+              <img src="./assets/icons/icon.svg" alt="" width="28" height="28">
+              <strong style="font-family:var(--font-serif);">Miles &amp; Poppy</strong>
+            </div>
+
+            ${
+              store.pets.length
+                ? `<label for="global-pet-select" class="sr-only">Active Pet</label>
+                   <select id="global-pet-select" class="pet-switcher-select" aria-label="Switch active pet">
+                     ${store.pets
+                       .map(
+                         (p) =>
+                           `<option value="${escapeHtml(p.id)}" ${activePet?.id === p.id ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.householdName)})</option>`
+                       )
+                       .join('')}
+                   </select>`
+                : ''
+            }
+          </div>
+
+          <div class="topbar-actions">
+            ${
+              activePet
+                ? `<button type="button" class="btn btn-sm btn-ghost" data-action="print-pdf" data-pdf="care" data-pet-id="${escapeHtml(activePet.id)}" title="Print Emergency Care Sheet">
+                     ${icon('print')} <span class="hide-xs">Care PDF</span>
+                   </button>`
+                : ''
+            }
+            <button type="button" class="btn btn-sm" data-action="nav" data-view="settings" title="Settings & Privacy">
+              ${icon('settings')}
+            </button>
+          </div>
+        </header>
+
+        <main id="main-content" class="main-content">
+          ${renderActiveView()}
+        </main>
+      </div>
+    </div>
+
+    <nav class="mobile-nav" aria-label="Mobile navigation">
+      ${NAV_ITEMS.map(
+        (item) => `
+        <button
+          type="button"
+          class="mobile-nav-btn"
+          data-action="nav"
+          data-view="${item.id}"
+          aria-current="${store.activeView === item.id ? 'page' : 'false'}"
+        >
+          ${icon(item.ic)}
+          <span>${item.short}</span>
+          ${item.id === 'reminders' && urgentCount > 0 ? `<span class="mobile-nav-dot">${urgentCount}</span>` : ''}
+        </button>`
+      ).join('')}
+    </nav>
+  `;
+}
+
+function attachGlobalListeners() {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+
+    try {
+      if (action === 'enter-demo') {
+        await enterDemoMode(false);
+        showToast('Entered Interactive Demo Mode.');
+        return;
+      }
+
+      if (action === 'reset-demo') {
+        await enterDemoMode(true);
+        showToast('Demo data restored to fresh defaults.');
+        return;
+      }
+
+      if (action === 'go-auth') {
+        store.mode = 'auth';
+        notify();
+        return;
+      }
+
+      if (action === 'demo-role') {
+        applyDemoRoleSim(btn.dataset.role);
+        showToast('Switched Demo Mode family permission view.');
+        return;
+      }
+
+      if (action === 'nav') {
+        store.activeView = btn.dataset.view || 'overview';
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        notify();
+        return;
+      }
+
+      if (action === 'select-pet') {
+        store.activePetId = btn.dataset.petId;
+        if (store.activeView === 'overview') store.activeView = 'passport';
+        notify();
+        return;
+      }
+
+      if (action === 'select-pet-view') {
+        store.activePetId = btn.dataset.petId;
+        store.activeView = btn.dataset.view || 'passport';
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        notify();
+        return;
+      }
+
+      if (action === 'subtab') {
+        const group = btn.dataset.group;
+        const tab = btn.dataset.tab;
+        if (group === 'passport') store.passportSubTab = tab;
+        if (group === 'health') store.healthSubTab = tab;
+        if (group === 'boarding') store.boardingSubTab = tab;
+        notify();
+        return;
+      }
+
+      if (action === 'filter-reminders') {
+        store.remindersFilter = btn.dataset.filter || 'all';
+        notify();
+        return;
+      }
+
+      if (action === 'open-modal') {
+        openModal(
+          btn.dataset.modal,
+          { petId: btn.dataset.petId, householdId: btn.dataset.householdId },
+          showToast
+        );
+        return;
+      }
+
+      if (action === 'sync-drive') {
+        await syncFromGoogleDrive();
+        showToast('Synced latest family records from Google Drive.');
+        return;
+      }
+
+      if (action === 'print-pdf') {
+        const pet = store.pets.find((p) => p.id === btn.dataset.petId) || getActivePet();
+        if (pet) exportPetPDF(pet, btn.dataset.pdf || 'passport', store.settings);
+        return;
+      }
+
+      if (action === 'export-ics-all') {
+        const all = collectReminders(store.pets);
+        const list =
+          store.remindersFilter === 'all'
+            ? all
+            : all.filter((r) => r.householdId === store.remindersFilter);
+        if (!list.length) {
+          showToast('No reminders to export.', true);
+          return;
+        }
+        downloadTextFile('miles-and-poppy-reminders.ics', buildICS(list));
+        showToast(`Exported ${list.length} reminder(s) to calendar (.ics).`);
+        return;
+      }
+
+      if (action === 'export-ics-one') {
+        const rem = collectReminders(store.pets).find((r) => r.id === btn.dataset.remId);
+        if (!rem) return;
+        downloadTextFile(`miles-and-poppy-${rem.petName.toLowerCase()}-${rem.dueDate}.ics`, buildICS([rem]));
+        showToast('Downloaded calendar event (.ics).');
+        return;
+      }
+
+      if (action === 'delete-item') {
+        const pet = getActivePet();
+        if (!pet || !canEditPet(pet)) {
+          showToast('Read-only household.', true);
+          return;
+        }
+        const listKey = btn.dataset.list;
+        const itemId = btn.dataset.itemId;
+        if (!window.confirm('Remove this record?')) return;
+        const nextList = (pet[listKey] || []).filter((item) => item.id !== itemId);
+        await savePet({ ...pet, [listKey]: nextList });
+        showToast('Record removed.');
+        return;
+      }
+
+      if (action === 'view-doc') {
+        const pet = getActivePet();
+        const doc = pet?.documents?.find((d) => d.id === btn.dataset.docId);
+        if (!doc) return;
+        const blob = await resolveDocumentBlob(pet, doc);
+        await openDocumentPreviewModal(doc, blob);
+        return;
+      }
+
+      if (action === 'pin-doc') {
+        const pet = getActivePet();
+        const doc = pet?.documents?.find((d) => d.id === btn.dataset.docId);
+        if (!doc) return;
+        const isNowPinned = await togglePinDocument(pet, doc);
+        showToast(
+          isNowPinned
+            ? `Pinned "${doc.name}" to Offline Travel Pack.`
+            : `Removed "${doc.name}" from offline device storage.`
+        );
+        return;
+      }
+
+      if (action === 'unpin-doc-direct') {
+        await unpinTravelDocument(btn.dataset.docId);
+        await refreshPinnedDocs();
+        showToast('Removed offline copy from this device.');
+        return;
+      }
+
+      if (action === 'signout-wipe') {
+        if (
+          !window.confirm(
+            'Sign out and permanently wipe all cached records and Offline Travel Pack files from this browser?'
+          )
+        ) {
+          return;
+        }
+        await signOutAndWipe();
+        showToast('Signed out and wiped all local cache.');
+      }
+    } catch (err) {
+      showToast(err?.message || 'Action failed.', true);
+    }
+  });
+
+  document.addEventListener('change', async (e) => {
+    const target = e.target;
+
+    if (target.id === 'global-pet-select') {
+      store.activePetId = target.value;
+      notify();
+      return;
+    }
+
+    if (target.dataset?.setting) {
+      updateSettings({ [target.dataset.setting]: target.value });
+      showToast('Preference saved.');
+      return;
+    }
+
+    if (target.dataset?.action === 'toggle-travel-check') {
+      const pet = getActivePet();
+      if (!pet || !canEditPet(pet)) return;
+      const tripId = target.dataset.tripId;
+      const checkId = target.dataset.checkId;
+      const nextTrips = (pet.travelPlans || []).map((t) =>
+        t.id !== tripId
+          ? t
+          : {
+              ...t,
+              checklist: (t.checklist || []).map((c) =>
+                c.id === checkId ? { ...c, done: target.checked } : c
+              ),
+            }
+      );
+      try {
+        await savePet({ ...pet, travelPlans: nextTrips });
+      } catch (err) {
+        showToast(err.message, true);
+      }
+      return;
+    }
+
+    if (target.dataset?.action === 'toggle-pack-check') {
+      const pet = getActivePet();
+      if (!pet || !canEditPet(pet)) return;
+      const stayId = target.dataset.stayId;
+      const packId = target.dataset.packId;
+      const nextStays = (pet.boardingStays || []).map((s) =>
+        s.id !== stayId
+          ? s
+          : {
+              ...s,
+              packingList: (s.packingList || []).map((c) =>
+                c.id === packId ? { ...c, done: target.checked } : c
+              ),
+            }
+      );
+      try {
+        await savePet({ ...pet, boardingStays: nextStays });
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+  });
+
+  document.addEventListener('submit', async (e) => {
+    if (e.target.id === 'google-connect-form') {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await connectGoogleDrive(
+          String(fd.get('clientId') || ''),
+          String(fd.get('rootFolderName') || 'Family-Pet-Hub')
+        );
+        showToast('Connected to your family Google Drive.');
+      } catch (err) {
+        showToast(err?.message || 'Could not sign in to Google Drive.', true);
+      }
+    }
+  });
+
+  window.addEventListener('online', () => {
+    store.isOffline = false;
+    notify();
+    showToast('Back online.');
+  });
+
+  window.addEventListener('offline', () => {
+    store.isOffline = true;
+    notify();
+  });
+}
+
+async function registerServiceWorker() {
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    try {
+      await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    } catch {
+      // Service worker optional in restricted contexts
+    }
+  }
+}
+
+async function init() {
+  subscribe(renderApp);
+  attachGlobalListeners();
+  await bootStore();
+  registerServiceWorker();
+}
+
+init();

@@ -1,0 +1,474 @@
+/* ==========================================================================
+   Core Utilities — XSS Escaping, Dates, Units, Readiness, Travel & ICS Export
+   ========================================================================== */
+
+const ESCAPE_MAP = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+/**
+ * Escape untrusted text before interpolating into HTML.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value).replace(/[&<>"']/g, (ch) => ESCAPE_MAP[ch]);
+}
+
+/**
+ * Generate a URL-safe unique identifier.
+ * @param {string} [prefix]
+ */
+export function uid(prefix = 'id') {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID().slice(0, 12)}`;
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Return today's date as YYYY-MM-DD in local time.
+ * @param {Date} [now]
+ */
+export function todayISO(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Parse a YYYY-MM-DD string into a local-midnight Date object (avoids UTC drift).
+ * @param {string | undefined | null} iso
+ * @returns {Date | null}
+ */
+export function parseISODate(iso) {
+  if (!iso || typeof iso !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const dt = new Date(year, month, day);
+  if (Number.isNaN(dt.getTime())) return null;
+  return dt;
+}
+
+/**
+ * Whole days between two YYYY-MM-DD dates (target - base).
+ * Positive = future, 0 = today, negative = overdue.
+ * @param {string} targetISO
+ * @param {string} [baseISO]
+ * @returns {number | null}
+ */
+export function daysUntil(targetISO, baseISO = todayISO()) {
+  const target = parseISODate(targetISO);
+  const base = parseISODate(baseISO);
+  if (!target || !base) return null;
+  const diffMs = target.getTime() - base.getTime();
+  return Math.round(diffMs / 86400000);
+}
+
+/**
+ * Add days to an ISO date string and return YYYY-MM-DD.
+ * @param {string} iso
+ * @param {number} days
+ */
+export function addDaysISO(iso, days) {
+  const dt = parseISODate(iso);
+  if (!dt) return '';
+  dt.setDate(dt.getDate() + days);
+  return todayISO(dt);
+}
+
+/**
+ * Format a YYYY-MM-DD date according to user preference.
+ * @param {string | undefined | null} iso
+ * @param {'US' | 'EU' | 'ISO'} [format]
+ */
+export function formatDate(iso, format = 'US') {
+  const dt = parseISODate(iso);
+  if (!dt) return '—';
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  if (format === 'EU') return `${d}/${m}/${y}`;
+  if (format === 'ISO') return `${y}-${m}-${d}`;
+  return `${m}/${d}/${y}`;
+}
+
+/**
+ * Format human-readable age from DOB.
+ * @param {string | undefined | null} dobISO
+ * @param {string} [baseISO]
+ */
+export function formatAge(dobISO, baseISO = todayISO()) {
+  const dob = parseISODate(dobISO);
+  const now = parseISODate(baseISO);
+  if (!dob || !now || dob > now) return '—';
+  let years = now.getFullYear() - dob.getFullYear();
+  let months = now.getMonth() - dob.getMonth();
+  if (now.getDate() < dob.getDate()) months -= 1;
+  if (months < 0) {
+    years -= 1;
+    months += 12;
+  }
+  if (years <= 0) return `${Math.max(1, months)} mo`;
+  if (months === 0) return `${years} yr${years === 1 ? '' : 's'}`;
+  return `${years} yr${years === 1 ? '' : 's'}, ${months} mo`;
+}
+
+/**
+ * Convert stored weight (in lbs) to display unit.
+ * @param {number | undefined | null} weightLbs
+ * @param {'lbs' | 'kg'} [unit]
+ */
+export function formatWeight(weightLbs, unit = 'lbs') {
+  if (weightLbs === null || weightLbs === undefined || Number.isNaN(Number(weightLbs))) {
+    return '—';
+  }
+  const num = Number(weightLbs);
+  if (unit === 'kg') {
+    return `${(num * 0.45359237).toFixed(1)} kg`;
+  }
+  return `${num.toFixed(1)} lbs`;
+}
+
+/**
+ * Convert display input weight into canonical stored lbs.
+ * @param {number} value
+ * @param {'lbs' | 'kg'} unit
+ */
+export function toStoredLbs(value, unit = 'lbs') {
+  const n = Number(value);
+  if (Number.isNaN(n)) return 0;
+  return unit === 'kg' ? Number((n / 0.45359237).toFixed(2)) : Number(n.toFixed(2));
+}
+
+/**
+ * Convert stored lbs to numeric display value.
+ * @param {number} lbs
+ * @param {'lbs' | 'kg'} unit
+ */
+export function fromStoredLbs(lbs, unit = 'lbs') {
+  const n = Number(lbs);
+  if (Number.isNaN(n)) return 0;
+  return unit === 'kg' ? Number((n * 0.45359237).toFixed(1)) : Number(n.toFixed(1));
+}
+
+/**
+ * Format currency value cleanly.
+ * @param {number} amount
+ * @param {string} [currency]
+ */
+export function formatCurrency(amount, currency = 'USD') {
+  const val = Number(amount || 0);
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 2,
+    }).format(val);
+  } catch {
+    return `${currency} ${val.toFixed(2)}`;
+  }
+}
+
+/**
+ * Classify a due date into status metadata.
+ * @param {string | undefined | null} dueISO
+ * @param {string} [baseISO]
+ * @returns {{ code: 'overdue' | 'soon' | 'ok' | 'none', label: string, badgeClass: string, days: number | null }}
+ */
+export function getDueStatus(dueISO, baseISO = todayISO()) {
+  const days = daysUntil(dueISO, baseISO);
+  if (days === null) {
+    return { code: 'none', label: 'No due date', badgeClass: 'badge-neutral', days: null };
+  }
+  if (days < 0) {
+    const abs = Math.abs(days);
+    return {
+      code: 'overdue',
+      label: `Overdue ${abs}d`,
+      badgeClass: 'badge-danger',
+      days,
+    };
+  }
+  if (days === 0) {
+    return { code: 'soon', label: 'Due today', badgeClass: 'badge-danger', days: 0 };
+  }
+  if (days <= 30) {
+    return { code: 'soon', label: `Due in ${days}d`, badgeClass: 'badge-warn', days };
+  }
+  return { code: 'ok', label: 'Current', badgeClass: 'badge-ok', days };
+}
+
+/**
+ * Evaluate whether a pet satisfies a boarding facility's required vaccines for a stay window.
+ * @param {object} pet
+ * @param {string[]} requiredVaccines
+ * @param {string} checkOutISO
+ */
+export function evaluateBoardingReadiness(pet, requiredVaccines = [], checkOutISO = todayISO()) {
+  const vaccines = Array.isArray(pet?.vaccines) ? pet.vaccines : [];
+  const results = requiredVaccines.map((reqName) => {
+    const norm = reqName.trim().toLowerCase();
+    // Pick the matching vaccine record with the latest nextDueDate
+    const matches = vaccines
+      .filter((v) => (v.name || '').toLowerCase().includes(norm) || norm.includes((v.name || '').toLowerCase()))
+      .sort((a, b) => (b.nextDueDate || '').localeCompare(a.nextDueDate || ''));
+
+    const latest = matches[0];
+    if (!latest) {
+      return { required: reqName, status: 'missing', detail: 'No record on file', record: null };
+    }
+    if (!latest.nextDueDate) {
+      return { required: reqName, status: 'warn', detail: 'Missing expiration date', record: latest };
+    }
+    const margin = daysUntil(latest.nextDueDate, checkOutISO);
+    if (margin === null || margin < 0) {
+      return {
+        required: reqName,
+        status: 'expired',
+        detail: `Expires ${latest.nextDueDate} (before checkout)`,
+        record: latest,
+      };
+    }
+    if (margin <= 14) {
+      return {
+        required: reqName,
+        status: 'warn',
+        detail: `Valid through stay (${margin}d buffer after checkout)`,
+        record: latest,
+      };
+    }
+    return {
+      required: reqName,
+      status: 'pass',
+      detail: `Valid until ${latest.nextDueDate}`,
+      record: latest,
+    };
+  });
+
+  const hasFail = results.some((r) => r.status === 'missing' || r.status === 'expired');
+  const hasWarn = results.some((r) => r.status === 'warn');
+  const overall = hasFail ? 'fail' : hasWarn ? 'warn' : 'pass';
+  return { overall, results };
+}
+
+/**
+ * Compute travel compliance windows (tapeworm 24-120h window & 10-day health cert window).
+ * @param {object} trip
+ * @param {string} [baseISO]
+ */
+export function computeTravelWindows(trip, baseISO = todayISO()) {
+  const departureISO = trip?.departureDate;
+  const daysToDeparture = daysUntil(departureISO, baseISO);
+  // Echinococcus multilocularis tapeworm treatment: 1 to 5 days (24-120 hours) before arrival
+  const tapewormEarliest = departureISO ? addDaysISO(departureISO, -5) : '';
+  const tapewormLatest = departureISO ? addDaysISO(departureISO, -1) : '';
+  // Official health certificate (USDA / EU Annex IV): typically valid 10 days from endorsement
+  const certEarliest = departureISO ? addDaysISO(departureISO, -10) : '';
+  const certExpiry = trip?.healthCertIssuedDate ? addDaysISO(trip.healthCertIssuedDate, 10) : '';
+  const certDaysLeft = certExpiry ? daysUntil(certExpiry, baseISO) : null;
+
+  return {
+    daysToDeparture,
+    tapewormEarliest,
+    tapewormLatest,
+    certEarliest,
+    certExpiry,
+    certDaysLeft,
+  };
+}
+
+/**
+ * Collect all unified reminders across a list of pets.
+ * @param {Array<object>} pets
+ * @param {string} [baseISO]
+ */
+export function collectReminders(pets, baseISO = todayISO()) {
+  const items = [];
+  for (const pet of pets) {
+    for (const v of pet.vaccines || []) {
+      if (!v.nextDueDate) continue;
+      const st = getDueStatus(v.nextDueDate, baseISO);
+      items.push({
+        id: `vac_${pet.id}_${v.id}`,
+        petId: pet.id,
+        petName: pet.name,
+        householdId: pet.householdId,
+        householdName: pet.householdName,
+        category: 'Vaccination',
+        title: `${v.name} booster`,
+        dueDate: v.nextDueDate,
+        days: st.days,
+        status: st,
+        notes: v.vetClinic ? `Clinic: ${v.vetClinic}` : v.brand || '',
+      });
+    }
+    for (const p of pet.preventatives || []) {
+      if (!p.nextDueDate) continue;
+      const st = getDueStatus(p.nextDueDate, baseISO);
+      items.push({
+        id: `prev_${pet.id}_${p.id}`,
+        petId: pet.id,
+        petName: pet.name,
+        householdId: pet.householdId,
+        householdName: pet.householdName,
+        category: 'Preventative',
+        title: `${p.name} (${p.frequency || 'Recurring'})`,
+        dueDate: p.nextDueDate,
+        days: st.days,
+        status: st,
+        notes: p.dosage || '',
+      });
+    }
+    for (const visit of pet.visits || []) {
+      if (!visit.followUpDate) continue;
+      const st = getDueStatus(visit.followUpDate, baseISO);
+      items.push({
+        id: `fu_${pet.id}_${visit.id}`,
+        petId: pet.id,
+        petName: pet.name,
+        householdId: pet.householdId,
+        householdName: pet.householdName,
+        category: 'Vet Follow-up',
+        title: visit.followUpReason || `Follow-up: ${visit.reason}`,
+        dueDate: visit.followUpDate,
+        days: st.days,
+        status: st,
+        notes: visit.clinic || '',
+      });
+    }
+    for (const trip of pet.travelPlans || []) {
+      if (!trip.departureDate) continue;
+      const st = getDueStatus(trip.departureDate, baseISO);
+      if (st.days !== null && st.days >= -3) {
+        items.push({
+          id: `trip_${pet.id}_${trip.id}`,
+          petId: pet.id,
+          petName: pet.name,
+          householdId: pet.householdId,
+          householdName: pet.householdName,
+          category: 'Travel',
+          title: `Trip to ${trip.destination}`,
+          dueDate: trip.departureDate,
+          days: st.days,
+          status: st,
+          notes: trip.requiresTapeworm
+            ? `Tapeworm window: ${addDaysISO(trip.departureDate, -5)} to ${addDaysISO(trip.departureDate, -1)}`
+            : 'Verify health certificate window',
+        });
+      }
+    }
+    for (const stay of pet.boardingStays || []) {
+      if (!stay.checkInDate) continue;
+      const st = getDueStatus(stay.checkInDate, baseISO);
+      if (st.days !== null && st.days >= 0) {
+        items.push({
+          id: `stay_${pet.id}_${stay.id}`,
+          petId: pet.id,
+          petName: pet.name,
+          householdId: pet.householdId,
+          householdName: pet.householdName,
+          category: 'Boarding',
+          title: `Check-in: ${stay.facilityName}`,
+          dueDate: stay.checkInDate,
+          days: st.days,
+          status: st,
+          notes: `Checkout ${stay.checkOutDate || ''}`,
+        });
+      }
+    }
+  }
+  return items.sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999));
+}
+
+/**
+ * Generate a standard RFC 5545 .ics calendar string for one or more reminders.
+ * @param {Array<{ id: string, petName: string, title: string, dueDate: string, category: string, notes?: string }>} events
+ */
+export function buildICS(events) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const esc = (s) =>
+    String(s || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Miles & Poppy//Family Pet Passport//EN',
+    'CALSCALE:GREGORIAN',
+  ];
+
+  for (const ev of events) {
+    const dt = (ev.dueDate || '').replace(/-/g, '');
+    if (!/^\d{8}$/.test(dt)) continue;
+    const nextDay = addDaysISO(ev.dueDate, 1).replace(/-/g, '');
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${esc(ev.id)}@milesandpoppy.local`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${dt}`,
+      `DTEND;VALUE=DATE:${nextDay}`,
+      `SUMMARY:${esc(`[${ev.petName}] ${ev.title}`)}`,
+      `DESCRIPTION:${esc(`${ev.category} reminder from Miles & Poppy.${ev.notes ? ' ' + ev.notes : ''}`)}`,
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'TRIGGER:-P7D',
+      `DESCRIPTION:${esc(`${ev.petName}: ${ev.title} due in 7 days`)}`,
+      'END:VALARM',
+      'END:VEVENT'
+    );
+  }
+
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
+}
+
+/**
+ * Generate an authentic-looking MRZ (Machine Readable Zone) footer for the passport booklet.
+ * @param {object} pet
+ */
+export function buildPassportMRZ(pet) {
+  const clean = (s) =>
+    String(s || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '<')
+      .slice(0, 18);
+  const country = (pet?.passport?.issuingCountry || 'USA').toUpperCase().slice(0, 3).padEnd(3, '<');
+  const name = clean(pet?.name || 'PET');
+  const species = clean(pet?.species || 'DOG').slice(0, 3);
+  const num = clean(pet?.passport?.passportNumber || 'UNASSIGNED').slice(0, 14).padEnd(14, '<');
+  const chip = clean(pet?.passport?.microchipNumber || '000000000000000').slice(0, 15).padEnd(15, '<');
+  const line1 = `P<${country}${name}<<${species}`.padEnd(44, '<').slice(0, 44);
+  const line2 = `${num}${country}${chip}`.padEnd(44, '<').slice(0, 44);
+  return { line1, line2 };
+}
+
+/**
+ * Validate a phone number and return a safe tel: href.
+ * @param {string} phone
+ */
+export function safeTelHref(phone) {
+  const cleaned = String(phone || '').replace(/[^+\d]/g, '');
+  return cleaned ? `tel:${cleaned}` : '';
+}
+
+/**
+ * Build a safe Google Maps search URL for an address.
+ * @param {string} address
+ */
+export function safeMapsHref(address) {
+  if (!address) return '';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+}

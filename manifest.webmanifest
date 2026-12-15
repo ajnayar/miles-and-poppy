@@ -1,0 +1,26 @@
+{
+  "name": "Miles & Poppy — Family Pet Passport",
+  "short_name": "Miles & Poppy",
+  "description": "Private, family-shared International Pet Passport, veterinary health hub, boarding readiness, and vaccination reminders backed by Google Drive.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF7F2",
+  "theme_color": "#1B324B",
+  "categories": ["lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "./assets/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

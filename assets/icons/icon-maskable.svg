@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Miles &amp; Poppy Maskable Emblem">
+  <rect width="512" height="512" fill="#1B324B"/>
+  <circle cx="256" cy="256" r="176" fill="none" stroke="#C9A255" stroke-width="8" opacity="0.65"/>
+  <g fill="#E5C882" transform="translate(256 256) scale(0.76) translate(-256 -256)">
+    <ellipse cx="182" cy="198" rx="30" ry="38" transform="rotate(-18 182 198)"/>
+    <ellipse cx="256" cy="166" rx="31" ry="40"/>
+    <ellipse cx="330" cy="198" rx="30" ry="38" transform="rotate(18 330 198)"/>
+    <ellipse cx="144" cy="272" rx="25" ry="33" transform="rotate(-32 144 272)"/>
+    <ellipse cx="368" cy="272" rx="25" ry="33" transform="rotate(32 368 272)"/>
+    <path d="M256 232c-46 0-86 38-86 78 0 30 22 48 52 48 16 0 24-6 34-6s18 6 34 6c30 0 52-18 52-48 0-40-40-78-86-78z"/>
+  </g>
+</svg>
