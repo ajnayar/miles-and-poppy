@@ -65,6 +65,15 @@ export async function signInWithGoogle(clientId, prompt = 'consent') {
           reject(new Error(resp.error_description || resp.error));
           return;
         }
+        const grantedScopes = String(resp.scope || '').split(/\s+/);
+        if (!grantedScopes.includes('https://www.googleapis.com/auth/drive')) {
+          reject(
+            new Error(
+              'Google Drive permission checkbox was not checked. Please tap Sign In again and check "See, edit, create, and delete all of your Google Drive files" on Google’s permission screen.'
+            )
+          );
+          return;
+        }
         accessToken = resp.access_token;
         tokenExpiresAt = Date.now() + Number(resp.expires_in || 3600) * 1000;
         try {
@@ -95,7 +104,7 @@ export async function revokeGoogleSession() {
 
 async function driveFetch(url, options = {}) {
   if (!accessToken) {
-    throw new Error('Google Drive session expired. Please reconnect with Google Sign-In.');
+    throw new Error('Google Drive session expired. Please tap Reconnect Google Drive.');
   }
   const headers = new Headers(options.headers || {});
   headers.set('Authorization', `Bearer ${accessToken}`);
@@ -103,7 +112,7 @@ async function driveFetch(url, options = {}) {
   if (res.status === 401) {
     accessToken = null;
     tokenExpiresAt = 0;
-    throw new Error('Google session expired (401). Please tap Sign In again to refresh.');
+    throw new Error('Google session expired (401). Please tap Reconnect Google Drive to refresh.');
   }
   if (!res.ok) {
     let msg = `Drive API error (${res.status})`;
@@ -137,6 +146,8 @@ export async function findRootFolder(folderName = ROOT_FOLDER_NAME) {
   const params = new URLSearchParams({
     q,
     fields: 'files(id,name,capabilities(canEdit,canAddChildren))',
+    includeItemsFromAllDrives: 'true',
+    supportsAllDrives: 'true',
     pageSize: '10',
   });
   const res = await driveFetch(`${DRIVE_API}/files?${params}`);
@@ -174,6 +185,8 @@ export async function loadFamilyHubFromDrive(rootFolderName = ROOT_FOLDER_NAME) 
   const hhParams = new URLSearchParams({
     q: `'${root.id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,
     fields: 'files(id,name,capabilities(canEdit,canAddChildren))',
+    includeItemsFromAllDrives: 'true',
+    supportsAllDrives: 'true',
     orderBy: 'name',
     pageSize: '50',
   });

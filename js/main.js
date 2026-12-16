@@ -312,8 +312,14 @@ function attachGlobalListeners() {
       }
 
       if (action === 'sync-drive') {
-        await syncFromGoogleDrive();
+        await syncFromGoogleDrive(false);
         showToast('Synced latest family records from Google Drive.');
+        return;
+      }
+
+      if (action === 'reconnect-drive') {
+        await syncFromGoogleDrive(true);
+        showToast('Reconnected to Google Drive and loaded your family households.');
         return;
       }
 

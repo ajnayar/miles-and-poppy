@@ -65,6 +65,7 @@ export const store = {
   isOffline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
   syncing: false,
   lastSyncedAt: null,
+  lastSyncError: null,
   driveRootFound: true,
   demoRoleSim: 'owner', // 'owner' | 'sister' | 'sitter'
   listeners: new Set(),
@@ -140,7 +141,7 @@ export async function bootStore() {
   await refreshPinnedDocs();
 
   const cachedDrive = await cacheGet(DRIVE_CACHE_KEY);
-  if (cachedDrive && cachedDrive.pets?.length) {
+  if (cachedDrive && (cachedDrive.pets?.length || cachedDrive.households?.length)) {
     store.mode = 'drive';
     store.user = cachedDrive.user || { name: 'Family Member (Offline Cache)', email: '' };
     store.households = cachedDrive.households || [];
@@ -164,6 +165,7 @@ export async function enterDemoMode(reset = false) {
     await cacheSet(DEMO_STATE_KEY, snap);
   }
   store.mode = 'demo';
+  store.lastSyncError = null;
   store.demoRoleSim = 'owner';
   store.user = { name: 'Alex (Demo Mode)', email: 'you@example.com' };
   store.households = snap.households;
@@ -205,26 +207,32 @@ export async function connectGoogleDrive(clientIdInput, rootFolderInput) {
   updateSettings({ googleClientId: clientId, rootFolderName });
 
   store.syncing = true;
+  store.lastSyncError = null;
   notify();
   try {
     const profile = await signInWithGoogle(clientId, 'consent');
     store.user = profile;
     store.mode = 'drive';
     await syncFromGoogleDrive();
+  } catch (err) {
+    store.lastSyncError = err?.message || 'Google Drive connection failed.';
+    throw err;
   } finally {
     store.syncing = false;
     notify();
   }
 }
 
-export async function syncFromGoogleDrive() {
+export async function syncFromGoogleDrive(forceConsent = false) {
   if (store.mode !== 'drive') return;
-  if (!hasActiveToken()) {
-    await signInWithGoogle(store.settings.googleClientId, '');
-  }
   store.syncing = true;
+  store.lastSyncError = null;
   notify();
   try {
+    if (forceConsent || !hasActiveToken()) {
+      const profile = await signInWithGoogle(store.settings.googleClientId, 'consent');
+      store.user = profile;
+    }
     const res = await loadFamilyHubFromDrive(store.settings.rootFolderName || 'Family-Pet-Hub');
     store.driveRootFound = res.rootFound;
     store.households = res.households;
@@ -239,6 +247,9 @@ export async function syncFromGoogleDrive() {
       pets: store.pets,
       syncedAt: store.lastSyncedAt,
     });
+  } catch (err) {
+    store.lastSyncError = err?.message || 'Could not load folders from Google Drive.';
+    throw err;
   } finally {
     store.syncing = false;
     notify();

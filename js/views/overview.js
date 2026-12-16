@@ -73,12 +73,53 @@ export function renderOverviewView(store) {
     </header>
 
     ${
-      store.mode === 'drive' && !store.driveRootFound
+      store.mode === 'drive' && store.lastSyncError
+        ? `<div class="card" style="border-color: var(--terracotta-600); background: var(--danger-bg);">
+             <h2 style="color: var(--danger-text);">Google Drive Sync Issue</h2>
+             <p style="margin-top:6px; color: var(--ink-primary);">${escapeHtml(store.lastSyncError)}</p>
+             <p class="secondary" style="margin-top:6px; font-size:0.86rem;">
+               Common fixes: (1) On Google’s sign-in screen, check the box for <strong>“See, edit, create, and delete all of your Google Drive files”</strong>, and (2) verify <strong>Google Drive API</strong> is enabled in your Google Cloud project.
+             </p>
+             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+               <button type="button" class="btn btn-primary btn-sm" data-action="reconnect-drive" ${store.syncing ? 'disabled' : ''}>
+                 ${icon('cloud')} Reconnect &amp; Grant Drive Access
+               </button>
+               <button type="button" class="btn btn-sm" data-action="sync-drive" ${store.syncing ? 'disabled' : ''}>
+                 ${icon('refresh')} Retry Sync
+               </button>
+             </div>
+           </div>`
+        : ''
+    }
+
+    ${
+      store.mode === 'drive' && !store.lastSyncError && !store.driveRootFound
         ? `<div class="card" style="border-color: var(--terracotta-600);">
              <h2>Folder “${escapeHtml(settings.rootFolderName)}” not found in your Drive</h2>
              <p class="secondary" style="margin-top:6px;">
-               Create a shared Google Drive folder named <strong>${escapeHtml(settings.rootFolderName)}</strong> with a subfolder for each household (e.g., <code>Our-Household</code>, <code>Sister-Family</code>), or ask the family owner to share it with your Google account. See <code>SETUP.md</code> for step-by-step instructions.
+               Create a shared Google Drive folder named <strong>${escapeHtml(settings.rootFolderName)}</strong> with a subfolder for each household (e.g., <code>Our-Household</code>, <code>Sister-Family</code>), or ask the family owner to share it with your Google account.
              </p>
+             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+               <button type="button" class="btn btn-primary btn-sm" data-action="reconnect-drive" ${store.syncing ? 'disabled' : ''}>
+                 ${icon('cloud')} Reconnect Google Drive
+               </button>
+             </div>
+           </div>`
+        : ''
+    }
+
+    ${
+      store.mode === 'drive' && !store.lastSyncError && store.driveRootFound && households.length === 0
+        ? `<div class="card">
+             <h2>No Household Subfolders Loaded Yet</h2>
+             <p class="secondary" style="margin-top:6px;">
+               Tap <strong>Reconnect &amp; Grant Drive Access</strong> below to refresh your Google Drive permissions and pull <code>Our-Household</code>, <code>Sister-Family</code>, and <code>Parents-Household</code> from <code>${escapeHtml(settings.rootFolderName)}</code>.
+             </p>
+             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+               <button type="button" class="btn btn-primary btn-sm" data-action="reconnect-drive" ${store.syncing ? 'disabled' : ''}>
+                 ${icon('cloud')} Reconnect &amp; Grant Drive Access
+               </button>
+             </div>
            </div>`
         : ''
     }

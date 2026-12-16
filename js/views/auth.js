@@ -77,6 +77,15 @@ export function renderAuthView(store) {
               >
             </div>
 
+            ${
+              store.lastSyncError
+                ? `<div class="care-highlight" role="alert" style="font-size:0.86rem;">
+                     <strong>Could not connect to Google Drive:</strong><br>
+                     ${escapeHtml(store.lastSyncError)}
+                   </div>`
+                : ''
+            }
+
             <button type="submit" class="btn btn-sage" style="width:100%;" ${store.syncing ? 'disabled' : ''}>
               ${icon('cloud')} ${store.syncing ? 'Connecting to Google Drive…' : 'Sign In with Google Drive'}
             </button>
