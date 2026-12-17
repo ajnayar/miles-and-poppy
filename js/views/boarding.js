@@ -22,11 +22,12 @@ export function renderBoardingView(store) {
   }
   const editable = canEditPet(pet);
   const sub = store.boardingSubTab || 'readiness';
+  const ownersText = (pet.owners || []).length ? `Owners: ${pet.owners.join(', ')}` : 'Family Pet';
 
   return `
     <header class="page-header">
       <div>
-        <div class="eyebrow">${escapeHtml(pet.householdName)} · ${editable ? 'Editor' : 'View-Only'}</div>
+        <div class="eyebrow">${escapeHtml(ownersText)} · ${editable ? 'Editor' : 'View-Only'}</div>
         <h1>${escapeHtml(pet.name)}’s Boarding &amp; Care Guide</h1>
       </div>
       <div class="page-header-actions">

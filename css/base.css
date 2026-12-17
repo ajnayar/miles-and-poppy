@@ -372,8 +372,8 @@ p {
 
 /* Native <dialog> modal */
 dialog.pp-dialog {
-  width: min(620px, calc(100vw - 24px));
-  max-height: min(88dvh, 840px);
+  width: min(620px, calc(100vw - 20px));
+  max-height: min(90dvh, 840px);
   padding: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -401,7 +401,17 @@ dialog.pp-dialog::backdrop {
 .dialog-shell {
   display: flex;
   flex-direction: column;
-  max-height: min(88dvh, 840px);
+  max-height: min(90dvh, 840px);
+  overflow: hidden;
+}
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
 }
 
 .dialog-header {
@@ -409,14 +419,17 @@ dialog.pp-dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 22px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
 }
 
 .dialog-body {
-  padding: 20px 22px;
+  padding: 18px 20px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   flex: 1;
+  min-height: 0;
 }
 
 .dialog-footer {
@@ -424,9 +437,97 @@ dialog.pp-dialog::backdrop {
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding: 14px 22px;
+  padding: 12px 20px;
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+
+/* Multi-owner pill picker */
+.owner-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.owner-chip-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.owner-chip-option:has(input:checked) {
+  background: var(--navy-900);
+  border-color: var(--navy-900);
+  color: #FAF7F2;
+}
+
+:root[data-theme="dark"] .owner-chip-option:has(input:checked) {
+  background: var(--gold-400);
+  border-color: var(--gold-400);
+  color: #11161C;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .owner-chip-option:has(input:checked) {
+    background: var(--gold-400);
+    border-color: var(--gold-400);
+    color: #11161C;
+  }
+}
+
+.owner-chip-option input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--gold-500);
+}
+
+/* Expandable optional section in modals */
+details.form-details {
+  grid-column: 1 / -1;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  padding: 10px 14px;
+}
+
+details.form-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--ink-primary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+details.form-details summary::after {
+  content: '+';
+  font-size: 1.1rem;
+  color: var(--ink-muted);
+}
+
+details.form-details[open] summary::after {
+  content: '−';
+}
+
+details.form-details[open] summary {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 /* Boot Screen */

@@ -129,8 +129,9 @@ function renderApp() {
         <div class="sidebar-section-label">Family Pets</div>
         <div class="sidebar-pet-list">
           ${store.pets
-            .map(
-              (p) => `
+            .map((p) => {
+              const ownerSummary = (p.owners || []).length ? p.owners.join(', ') : 'Family Pet';
+              return `
               <button
                 type="button"
                 class="sidebar-pet-btn ${activePet?.id === p.id ? 'active' : ''}"
@@ -140,10 +141,10 @@ function renderApp() {
                 <img class="sidebar-pet-avatar" src="${escapeHtml(p.photoUrl || './assets/icons/icon.svg')}" alt="" width="30" height="30">
                 <div class="sidebar-pet-meta">
                   <div class="sidebar-pet-name">${escapeHtml(p.name)}</div>
-                  <div class="sidebar-pet-house">${escapeHtml(p.householdName)}</div>
+                  <div class="sidebar-pet-house">${escapeHtml(ownerSummary)}</div>
                 </div>
-              </button>`
-            )
+              </button>`;
+            })
             .join('')}
         </div>
 
@@ -166,7 +167,7 @@ function renderApp() {
                </div>`
             : store.mode === 'demo'
               ? `<div class="mode-banner">
-                   <span><strong>Interactive Demo Mode</strong> — Explore all screens safely with sample family dogs. Zero data leaves your browser.</span>
+                   <span><strong>Interactive Demo Mode</strong> — Explore all screens safely. Zero data leaves your browser.</span>
                    <button type="button" class="btn btn-sm" data-action="go-auth">Connect Real Google Drive</button>
                  </div>`
               : ''
@@ -180,14 +181,14 @@ function renderApp() {
             </div>
 
             ${
-              store.pets.length
+              store.activeView !== 'overview' && store.pets.length
                 ? `<label for="global-pet-select" class="sr-only">Active Pet</label>
                    <select id="global-pet-select" class="pet-switcher-select" aria-label="Switch active pet">
                      ${store.pets
-                       .map(
-                         (p) =>
-                           `<option value="${escapeHtml(p.id)}" ${activePet?.id === p.id ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.householdName)})</option>`
-                       )
+                       .map((p) => {
+                         const tag = (p.owners || []).length ? ` (${p.owners.join(', ')})` : '';
+                         return `<option value="${escapeHtml(p.id)}" ${activePet?.id === p.id ? 'selected' : ''}>${escapeHtml(p.name)}${escapeHtml(tag)}</option>`;
+                       })
                        .join('')}
                    </select>`
                 : ''
@@ -196,11 +197,15 @@ function renderApp() {
 
           <div class="topbar-actions">
             ${
-              activePet
-                ? `<button type="button" class="btn btn-sm btn-ghost" data-action="print-pdf" data-pdf="care" data-pet-id="${escapeHtml(activePet.id)}" title="Print Emergency Care Sheet">
-                     ${icon('print')} <span class="hide-xs">Care PDF</span>
+              store.activeView === 'overview' && store.households.some((h) => h.canEdit)
+                ? `<button type="button" class="btn btn-primary btn-sm mobile-only-btn" data-action="open-modal" data-modal="pet-form">
+                     ${icon('plus')} Add Pet
                    </button>`
-                : ''
+                : activePet
+                  ? `<button type="button" class="btn btn-sm btn-ghost" data-action="print-pdf" data-pdf="care" data-pet-id="${escapeHtml(activePet.id)}" title="Print Emergency Care Sheet">
+                       ${icon('print')} <span>Care PDF</span>
+                     </button>`
+                  : ''
             }
             <button type="button" class="btn btn-sm" data-action="nav" data-view="settings" title="Settings & Privacy">
               ${icon('settings')}
@@ -334,7 +339,7 @@ function attachGlobalListeners() {
         const list =
           store.remindersFilter === 'all'
             ? all
-            : all.filter((r) => r.householdId === store.remindersFilter);
+            : all.filter((r) => r.petId === store.remindersFilter);
         if (!list.length) {
           showToast('No reminders to export.', true);
           return;

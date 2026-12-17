@@ -436,6 +436,25 @@ export function buildICS(events) {
 }
 
 /**
+ * Return official passport number if entered, or auto-generate a clean digital Passport ID.
+ * @param {object} pet
+ */
+export function getEffectivePassportId(pet) {
+  const manual = String(pet?.passport?.passportNumber || '').trim();
+  if (manual) return manual;
+  const slug = String(pet?.name || 'PET')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 8) || 'PET';
+  const year = (pet?.dob || pet?.createdAt || todayISO()).slice(0, 4) || '2026';
+  const suffix = String(pet?.passport?.microchipNumber || pet?.id || '')
+    .replace(/[^A-Z0-9]/gi, '')
+    .slice(-4)
+    .toUpperCase();
+  return suffix ? `MP-${slug}-${year}-${suffix}` : `MP-${slug}-${year}`;
+}
+
+/**
  * Generate an authentic-looking MRZ (Machine Readable Zone) footer for the passport booklet.
  * @param {object} pet
  */
@@ -448,7 +467,7 @@ export function buildPassportMRZ(pet) {
   const country = (pet?.passport?.issuingCountry || 'USA').toUpperCase().slice(0, 3).padEnd(3, '<');
   const name = clean(pet?.name || 'PET');
   const species = clean(pet?.species || 'DOG').slice(0, 3);
-  const num = clean(pet?.passport?.passportNumber || 'UNASSIGNED').slice(0, 14).padEnd(14, '<');
+  const num = clean(getEffectivePassportId(pet)).slice(0, 14).padEnd(14, '<');
   const chip = clean(pet?.passport?.microchipNumber || '000000000000000').slice(0, 15).padEnd(15, '<');
   const line1 = `P<${country}${name}<<${species}`.padEnd(44, '<').slice(0, 44);
   const line2 = `${num}${country}${chip}`.padEnd(44, '<').slice(0, 44);

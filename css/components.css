@@ -289,7 +289,199 @@
 }
 
 /* ==========================================================================
-   Family Pet Cards (Overview)
+   Big Photo-Forward Pet Cards (Home Screen — Miles & Poppy + Added Pets)
+   ========================================================================== */
+
+.pet-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+@media (max-width: 640px) {
+  .pet-photo-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+.pet-photo-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  text-align: left;
+  padding: 0;
+  width: 100%;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.pet-photo-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-passport);
+  border-color: var(--border-gold);
+}
+
+.pet-photo-card:active {
+  transform: translateY(-1px);
+}
+
+.pet-photo-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: linear-gradient(145deg, #162B41 0%, #244462 60%, #2D4E42 100%);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pet-photo-media img.pet-hero-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 25%;
+  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.pet-photo-card:hover .pet-photo-media img.pet-hero-img {
+  transform: scale(1.03);
+}
+
+.pet-photo-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #F5E9CE;
+  padding: 20px;
+  text-align: center;
+}
+
+.pet-photo-monogram {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 2px solid rgba(206, 170, 98, 0.72);
+  background: rgba(16, 32, 49, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-size: 2.1rem;
+  font-weight: 700;
+  color: #E5C882;
+}
+
+.pet-photo-placeholder-hint {
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(245, 233, 206, 0.82);
+}
+
+.pet-photo-status {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-xs);
+}
+
+.pet-photo-body {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.pet-photo-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pet-photo-name {
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.15;
+}
+
+.pet-photo-sub {
+  font-size: 0.9rem;
+  color: var(--ink-secondary);
+}
+
+.pet-photo-owners {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pet-photo-owners-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  font-weight: 700;
+  margin-right: 2px;
+}
+
+.passport-auto-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--gold-100);
+  border: 1px solid var(--border-gold);
+  font-size: 0.85rem;
+  color: var(--navy-900);
+}
+
+:root[data-theme="dark"] .passport-auto-strip {
+  background: rgba(212, 173, 99, 0.13);
+  color: var(--gold-200);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .passport-auto-strip {
+    background: rgba(212, 173, 99, 0.13);
+    color: var(--gold-200);
+  }
+}
+
+.passport-section-divider {
+  padding: 16px 24px 20px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+@media (max-width: 720px) {
+  .passport-section-divider {
+    padding: 14px 18px 18px;
+  }
+}
+
+/* ==========================================================================
+   Family Pet Cards (Legacy compact helper)
    ========================================================================== */
 
 .pet-card {

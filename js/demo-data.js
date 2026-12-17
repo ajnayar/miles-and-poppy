@@ -96,11 +96,15 @@ export function createDemoData() {
     },
   ];
 
+  const familyMembers = ['Owner A', 'Owner B', 'Family Member 1', 'Family Member 2'];
+
   const pets = [
     {
       id: 'pet_barnaby',
+      featuredOrder: 1,
       householdId: 'hh_ours',
       householdName: 'Our Household',
+      owners: ['Owner A', 'Owner B'],
       name: 'Barnaby',
       species: 'Dog',
       breed: 'Golden Retriever',
@@ -412,8 +416,10 @@ export function createDemoData() {
 
     {
       id: 'pet_milo',
+      featuredOrder: 2,
       householdId: 'hh_ours',
       householdName: 'Our Household',
+      owners: ['Owner A', 'Owner B'],
       name: 'Milo',
       species: 'Dog',
       breed: 'Tricolor Beagle',
@@ -591,8 +597,10 @@ export function createDemoData() {
 
     {
       id: 'pet_luna',
+      featuredOrder: 3,
       householdId: 'hh_sister',
       householdName: 'Sister & Brother-in-Law',
+      owners: ['Family Member 1', 'Family Member 2'],
       name: 'Luna',
       species: 'Dog',
       breed: 'Pembroke Welsh Corgi',
@@ -735,5 +743,5 @@ export function createDemoData() {
     },
   ];
 
-  return { households, pets };
+  return { households, pets, familyMembers };
 }

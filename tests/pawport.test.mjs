@@ -15,6 +15,7 @@ import {
   formatWeight,
   fromStoredLbs,
   getDueStatus,
+  getEffectivePassportId,
   toStoredLbs,
 } from '../js/utils.js';
 import { createDemoData } from '../js/demo-data.js';
@@ -109,4 +110,21 @@ test('buildPassportMRZ generates two 44-character uppercase passport lines', () 
   assert.equal(mrz.line1.length, 44);
   assert.equal(mrz.line2.length, 44);
   assert.ok(mrz.line1.startsWith('P<USABARNABY'));
+});
+
+test('getEffectivePassportId auto-generates clean ID when blank and preserves official number when provided', () => {
+  const autoId = getEffectivePassportId({
+    id: 'pet_miles',
+    name: 'Miles',
+    dob: '2023-05-10',
+    passport: { passportNumber: '', microchipNumber: '985112014839201' },
+  });
+  assert.equal(autoId, 'MP-MILES-2023-9201');
+
+  const explicit = getEffectivePassportId({
+    id: 'pet_miles',
+    name: 'Miles',
+    passport: { passportNumber: 'EU-992104' },
+  });
+  assert.equal(explicit, 'EU-992104');
 });

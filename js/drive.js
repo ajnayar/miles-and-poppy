@@ -173,25 +173,47 @@ export async function createFolder(name, parentId = null) {
 }
 
 /**
- * Load all household subfolders and their pet JSON files from Family-Pet-Hub.
+ * Load family.json roster + all pet JSON files from Family-Pet-Hub (root & household subfolders).
  */
 export async function loadFamilyHubFromDrive(rootFolderName = ROOT_FOLDER_NAME) {
   const root = await findRootFolder(rootFolderName);
   if (!root) {
-    return { rootFound: false, rootFolder: null, households: [], pets: [] };
+    return {
+      rootFound: false,
+      rootFolder: null,
+      households: [],
+      pets: [],
+      familyMembers: [],
+      familyFileId: null,
+    };
   }
 
-  // List household subfolders inside Family-Pet-Hub
-  const hhParams = new URLSearchParams({
-    q: `'${root.id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,
-    fields: 'files(id,name,capabilities(canEdit,canAddChildren))',
+  // List everything directly inside Family-Pet-Hub (subfolders + family.json + optional root pets)
+  const rootParams = new URLSearchParams({
+    q: `'${root.id}' in parents and trashed=false`,
+    fields: 'files(id,name,mimeType,modifiedTime,size,capabilities(canEdit,canAddChildren))',
     includeItemsFromAllDrives: 'true',
     supportsAllDrives: 'true',
     orderBy: 'name',
-    pageSize: '50',
+    pageSize: '100',
   });
-  const hhRes = await driveFetch(`${DRIVE_API}/files?${hhParams}`);
-  const hhFolders = (await hhRes.json()).files || [];
+  const rootRes = await driveFetch(`${DRIVE_API}/files?${rootParams}`);
+  const rootItems = (await rootRes.json()).files || [];
+
+  const familyFile = rootItems.find((f) => f.name === 'family.json');
+  let familyMembers = [];
+  if (familyFile) {
+    try {
+      const fam = await readJsonFile(familyFile.id);
+      if (Array.isArray(fam?.members)) familyMembers = fam.members.filter(Boolean);
+    } catch {
+      familyMembers = [];
+    }
+  }
+
+  const hhFolders = rootItems.filter(
+    (f) => f.mimeType === 'application/vnd.google-apps.folder' && f.name !== 'documents'
+  );
 
   const households = [];
   const pets = [];
@@ -201,6 +223,8 @@ export async function loadFamilyHubFromDrive(rootFolderName = ROOT_FOLDER_NAME) 
     const listParams = new URLSearchParams({
       q: `'${folder.id}' in parents and trashed=false`,
       fields: 'files(id,name,mimeType,modifiedTime,size,capabilities(canEdit))',
+      includeItemsFromAllDrives: 'true',
+      supportsAllDrives: 'true',
       pageSize: '100',
     });
     const listRes = await driveFetch(`${DRIVE_API}/files?${listParams}`);
@@ -226,7 +250,7 @@ export async function loadFamilyHubFromDrive(rootFolderName = ROOT_FOLDER_NAME) 
       docsFolderId: docsFolder?.id || null,
       name: meta.name || folder.name.replace(/[-_]/g, ' '),
       folderName: folder.name,
-      ownerLabel: meta.ownerLabel || (canEdit ? 'Editor' : 'Family Household'),
+      ownerLabel: meta.ownerLabel || (canEdit ? 'Editor' : 'Family'),
       canEdit,
       alertEmails: Array.isArray(meta.alertEmails) ? meta.alertEmails : [],
       calendarId: meta.calendarId || '',
@@ -245,6 +269,7 @@ export async function loadFamilyHubFromDrive(rootFolderName = ROOT_FOLDER_NAME) 
           ...pet,
           householdId: household.id,
           householdName: household.name,
+          owners: Array.isArray(pet.owners) ? pet.owners : [],
           _driveFileId: pf.id,
           _driveModifiedTime: pf.modifiedTime,
         });
@@ -254,7 +279,90 @@ export async function loadFamilyHubFromDrive(rootFolderName = ROOT_FOLDER_NAME) 
     }
   }
 
-  return { rootFound: true, rootFolder: root, households, pets };
+  // Also load any pet-*.json stored directly in the root folder
+  const rootPetFiles = rootItems.filter(
+    (f) => f.name.startsWith('pet-') && f.name.endsWith('.json')
+  );
+  if (rootPetFiles.length || households.length === 0) {
+    const rootCanEdit = Boolean(root.capabilities?.canAddChildren || root.capabilities?.canEdit);
+    const rootDocs = rootItems.find(
+      (f) => f.name === 'documents' && f.mimeType === 'application/vnd.google-apps.folder'
+    );
+    const rootHh = {
+      id: root.id,
+      driveFolderId: root.id,
+      docsFolderId: rootDocs?.id || null,
+      name: 'Family Pets',
+      folderName: root.name,
+      ownerLabel: 'Family',
+      canEdit: rootCanEdit,
+      alertEmails: [],
+      calendarId: '',
+      metaFileId: null,
+    };
+    if (!households.some((h) => h.id === rootHh.id)) {
+      households.push(rootHh);
+    }
+    for (const pf of rootPetFiles) {
+      try {
+        const pet = await readJsonFile(pf.id);
+        pets.push({
+          ...pet,
+          householdId: rootHh.id,
+          householdName: rootHh.name,
+          owners: Array.isArray(pet.owners) ? pet.owners : [],
+          _driveFileId: pf.id,
+          _driveModifiedTime: pf.modifiedTime,
+        });
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  return {
+    rootFound: true,
+    rootFolder: root,
+    households,
+    pets,
+    familyMembers,
+    familyFileId: familyFile?.id || null,
+  };
+}
+
+/**
+ * Save family.json (list of family owner names) to Family-Pet-Hub root in Drive.
+ */
+export async function saveFamilyRosterToDrive(rootFolderId, members, existingFileId = null) {
+  if (!rootFolderId) return existingFileId;
+  const payload = JSON.stringify({ members }, null, 2);
+  if (existingFileId) {
+    await driveFetch(
+      `${UPLOAD_API}/files/${encodeURIComponent(existingFileId)}?uploadType=media`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      }
+    );
+    return existingFileId;
+  }
+  const boundary = `pawport_fam_${Date.now()}`;
+  const metadata = JSON.stringify({
+    name: 'family.json',
+    mimeType: 'application/json',
+    parents: [rootFolderId],
+  });
+  const multipart =
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n` +
+    `--${boundary}\r\nContent-Type: application/json\r\n\r\n${payload}\r\n--${boundary}--`;
+  const res = await driveFetch(`${UPLOAD_API}/files?uploadType=multipart&fields=id`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body: multipart,
+  });
+  const created = await res.json();
+  return created.id;
 }
 
 async function readJsonFile(fileId) {

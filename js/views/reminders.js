@@ -12,7 +12,7 @@ export function renderRemindersView(store) {
   const filtered =
     remindersFilter === 'all'
       ? all
-      : all.filter((r) => r.householdId === remindersFilter);
+      : all.filter((r) => r.petId === remindersFilter);
 
   const overdue = filtered.filter((r) => r.days !== null && r.days < 0);
   const week = filtered.filter((r) => r.days !== null && r.days >= 0 && r.days <= 7);
@@ -37,14 +37,14 @@ export function renderRemindersView(store) {
 
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
       <button type="button" class="btn btn-sm ${remindersFilter === 'all' ? 'btn-primary' : ''}" data-action="filter-reminders" data-filter="all">
-        All Family (${all.length})
+        All Pets (${all.length})
       </button>
-      ${households
-        .map((hh) => {
-          const count = all.filter((r) => r.householdId === hh.id).length;
+      ${pets
+        .map((pet) => {
+          const count = all.filter((r) => r.petId === pet.id).length;
           return `
-            <button type="button" class="btn btn-sm ${remindersFilter === hh.id ? 'btn-primary' : ''}" data-action="filter-reminders" data-filter="${escapeHtml(hh.id)}">
-              ${escapeHtml(hh.name)} (${count})
+            <button type="button" class="btn btn-sm ${remindersFilter === pet.id ? 'btn-primary' : ''}" data-action="filter-reminders" data-filter="${escapeHtml(pet.id)}">
+              ${escapeHtml(pet.name)} (${count})
             </button>
           `;
         })

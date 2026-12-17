@@ -13,6 +13,7 @@ import {
   formatDate,
   formatWeight,
   getDueStatus,
+  getEffectivePassportId,
   todayISO,
 } from './utils.js';
 
@@ -46,31 +47,32 @@ function buildPassportSummaryHTML(pet, df, weightUnit, generated) {
   const latestVisit = [...(pet.visits || [])]
     .filter((v) => v.weightLbs)
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+  const ownersText = (pet.owners || []).length ? pet.owners.join(', ') : pp.ownerPrimary || '—';
 
   return `
     <div class="ps-header">
       <div>
-        <div class="ps-kicker">International Pet Passport &amp; Vaccination Summary</div>
-        <h1 class="ps-title">${escapeHtml(pet.name)} — ${escapeHtml(pet.breed || pet.species)}</h1>
+        <div class="ps-kicker">Auto-Generated Pet Passport &amp; Vaccination Summary</div>
+        <h1 class="ps-title">${escapeHtml(pet.name)}${pet.breed ? ` — ${escapeHtml(pet.breed)}` : ''}</h1>
       </div>
       <div style="text-align:right;">
-        <div class="ps-field-label">Passport Number</div>
-        <div class="ps-field-val">${escapeHtml(pp.passportNumber || 'UNASSIGNED')}</div>
+        <div class="ps-field-label">Document ID</div>
+        <div class="ps-field-val">${escapeHtml(getEffectivePassportId(pet))}</div>
       </div>
     </div>
 
     <div class="ps-hero">
       <img class="ps-photo" src="${escapeHtml(pet.photoUrl || './assets/icons/icon.svg')}" alt="">
       <div class="ps-grid">
-        <div><div class="ps-field-label">Species / Breed</div><div class="ps-field-val">${escapeHtml(pet.species)} · ${escapeHtml(pet.breed)}</div></div>
+        <div><div class="ps-field-label">Species / Breed</div><div class="ps-field-val">${escapeHtml(pet.species)} · ${escapeHtml(pet.breed || '—')}</div></div>
         <div><div class="ps-field-label">Date of Birth / Age</div><div class="ps-field-val">${escapeHtml(formatDate(pet.dob, df))} (${escapeHtml(formatAge(pet.dob))})</div></div>
         <div><div class="ps-field-label">Sex</div><div class="ps-field-val">${escapeHtml(pet.sex || '—')}</div></div>
         <div><div class="ps-field-label">ISO Microchip #</div><div class="ps-field-val">${escapeHtml(pp.microchipNumber || '—')}</div></div>
         <div><div class="ps-field-label">Implant Date &amp; Location</div><div class="ps-field-val">${escapeHtml(formatDate(pp.microchipDate, df))} · ${escapeHtml(pp.microchipLocation || '—')}</div></div>
         <div><div class="ps-field-label">Current Weight</div><div class="ps-field-val">${escapeHtml(formatWeight(latestVisit?.weightLbs, weightUnit))}</div></div>
         <div><div class="ps-field-label">Coat &amp; Markings</div><div class="ps-field-val">${escapeHtml(pet.coatColor || '—')} ${pet.markings ? `· ${escapeHtml(pet.markings)}` : ''}</div></div>
-        <div><div class="ps-field-label">Issuing Vet</div><div class="ps-field-val">${escapeHtml(pp.issuingVet || '—')}</div></div>
-        <div><div class="ps-field-label">Owner &amp; Phone</div><div class="ps-field-val">${escapeHtml(pp.ownerPrimary || '—')} · ${escapeHtml(pp.ownerPhone || '')}</div></div>
+        <div><div class="ps-field-label">Primary / Issuing Vet</div><div class="ps-field-val">${escapeHtml(pet.vets?.[0]?.clinic || pp.issuingVet || '—')}</div></div>
+        <div><div class="ps-field-label">Owner(s) &amp; Phone</div><div class="ps-field-val">${escapeHtml(ownersText)}${pp.ownerPhone ? ` · ${escapeHtml(pp.ownerPhone)}` : ''}</div></div>
       </div>
     </div>
 

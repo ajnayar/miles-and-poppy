@@ -399,7 +399,15 @@
   display: none;
 }
 
+.mobile-only-btn {
+  display: none;
+}
+
 @media (max-width: 960px) {
+  .mobile-only-btn {
+    display: inline-flex;
+  }
+
   .app-shell {
     grid-template-columns: 1fr;
   }
@@ -413,7 +421,32 @@
   }
 
   .topbar {
-    padding: 8px 14px;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .topbar-left {
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pet-switcher-select {
+    max-width: 165px;
+    min-width: 0;
+    padding: 6px 26px 6px 10px;
+    font-size: 0.84rem;
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 520px) {
+    .mobile-brand strong {
+      font-size: 0.92rem;
+      white-space: nowrap;
+    }
+    .topbar-actions .btn-ghost span {
+      display: none;
+    }
   }
 
   .mode-banner {

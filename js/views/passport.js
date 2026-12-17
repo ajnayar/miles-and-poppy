@@ -1,5 +1,7 @@
 /* ==========================================================================
-   International Pet Passport + Travel Compliance Tracker + Document Vault
+   Auto-Generated Live Pet Passport + Travel Compliance + Document Vault
+   Dynamically generated and updated from all entered profile, owner, vet,
+   weight, allergy, vaccination, and titer data.
    ========================================================================== */
 
 import { icon } from '../icons.js';
@@ -10,22 +12,34 @@ import {
   escapeHtml,
   formatAge,
   formatDate,
+  formatWeight,
+  getDueStatus,
+  getEffectivePassportId,
+  safeTelHref,
 } from '../utils.js';
+
+function getLatestWeightLbs(pet) {
+  const dated = [...(pet.visits || [])]
+    .filter((v) => v.weightLbs !== null && v.weightLbs !== undefined && v.weightLbs !== '')
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  return dated[0]?.weightLbs ?? null;
+}
 
 export function renderPassportView(store) {
   const pet = getActivePet();
   if (!pet) {
-    return `<div class="empty-state"><p>Select or add a pet to open their International Pet Passport.</p></div>`;
+    return `<div class="empty-state"><p>Select or add a pet to open their Pet Passport.</p></div>`;
   }
 
   const editable = canEditPet(pet);
   const sub = store.passportSubTab || 'booklet';
   const df = store.settings.dateFormat;
+  const ownersText = (pet.owners || []).length ? `Owners: ${pet.owners.join(', ')}` : 'Family Pet';
 
   return `
     <header class="page-header">
       <div>
-        <div class="eyebrow">${escapeHtml(pet.householdName)} · ${editable ? 'Editor' : 'View-Only'}</div>
+        <div class="eyebrow">${escapeHtml(ownersText)} · ${editable ? 'Editor' : 'View-Only'}</div>
         <h1>${escapeHtml(pet.name)}’s Pet Passport</h1>
       </div>
       <div class="page-header-actions">
@@ -35,7 +49,7 @@ export function renderPassportView(store) {
         ${
           editable
             ? `<button type="button" class="btn btn-primary" data-action="open-modal" data-modal="pet-form" data-pet-id="${escapeHtml(pet.id)}">
-                 ${icon('edit')} Edit Passport
+                 ${icon('edit')} Edit Details
                </button>`
             : ''
         }
@@ -44,7 +58,7 @@ export function renderPassportView(store) {
 
     <div class="subtabs" role="tablist" aria-label="Passport sections">
       <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'booklet'}" data-action="subtab" data-group="passport" data-tab="booklet">
-        Passport Booklet &amp; Titers
+        Auto-Generated Passport
       </button>
       <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'travel'}" data-action="subtab" data-group="passport" data-tab="travel">
         Travel Compliance (${pet.travelPlans?.length || 0})
@@ -54,41 +68,95 @@ export function renderPassportView(store) {
       </button>
     </div>
 
-    ${sub === 'booklet' ? renderBookletTab(pet, editable, df) : ''}
+    ${sub === 'booklet' ? renderBookletTab(pet, editable, store.settings) : ''}
     ${sub === 'travel' ? renderTravelTab(pet, editable, df) : ''}
     ${sub === 'vault' ? renderVaultTab(pet, editable, store) : ''}
   `;
 }
 
-function renderBookletTab(pet, editable, df) {
+function renderBookletTab(pet, editable, settings) {
+  const df = settings.dateFormat;
   const pp = pet.passport || {};
   const mrz = buildPassportMRZ(pet);
+  const passportId = getEffectivePassportId(pet);
+  const isManualPassport = Boolean(String(pp.passportNumber || '').trim());
+  const latestWeight = getLatestWeightLbs(pet);
+  const ownersList = (pet.owners || []).length
+    ? pet.owners.join(', ')
+    : pp.ownerPrimary || 'Not linked yet';
+  const primaryVet =
+    (pet.vets || []).find((v) => (v.role || '').toLowerCase().includes('primary')) ||
+    (pet.vets || [])[0];
+  const erVet = (pet.vets || []).find((v) => (v.role || '').toLowerCase().includes('emergency'));
+  const vaccines = [...(pet.vaccines || [])].sort((a, b) =>
+    (a.nextDueDate || '9999').localeCompare(b.nextDueDate || '9999')
+  );
+  const hasPhoto = Boolean(pet.photoUrl && !String(pet.photoUrl).endsWith('icon.svg'));
+  const updatedStr = pet.updatedAt
+    ? formatDate(pet.updatedAt.slice(0, 10), df)
+    : formatDate(pp.issueDate, df);
+
+  // Quick-fill prompts for missing core items
+  const missingPrompts = [];
+  if (editable && !hasPhoto) {
+    missingPrompts.push({ label: '+ Add Photo', modal: 'pet-form', petId: pet.id });
+  }
+  if (editable && !pp.microchipNumber) {
+    missingPrompts.push({ label: '+ Add Microchip #', modal: 'pet-form', petId: pet.id });
+  }
+  if (editable && !vaccines.length) {
+    missingPrompts.push({ label: '+ Log First Vaccine', modal: 'vaccine-form', petId: '' });
+  }
+  if (editable && !primaryVet) {
+    missingPrompts.push({ label: '+ Add Primary Vet', modal: 'vet-form', petId: '' });
+  }
 
   return `
-    <section class="passport-booklet" aria-label="Official Pet Passport Details">
+    <div class="passport-auto-strip">
+      <div>
+        <strong>Auto-Generated Digital Pet Passport</strong> · Automatically compiled and kept up to date whenever you enter profile, microchip, owner, weight, vet, or vaccination details.
+        ${updatedStr !== '—' ? `<span class="muted"> (Updated ${escapeHtml(updatedStr)})</span>` : ''}
+      </div>
+      ${
+        missingPrompts.length
+          ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">
+               ${missingPrompts
+                 .map(
+                   (m) => `
+                   <button type="button" class="btn btn-sm" data-action="open-modal" data-modal="${m.modal}" ${m.petId ? `data-pet-id="${escapeHtml(m.petId)}"` : ''}>
+                     ${escapeHtml(m.label)}
+                   </button>`
+                 )
+                 .join('')}
+             </div>`
+          : '<span class="badge badge-ok">Passport Complete</span>'
+      }
+    </div>
+
+    <section class="passport-booklet" aria-label="Auto-Generated Pet Passport">
       <div class="passport-cover-bar">
         <div class="passport-cover-title">
           <img src="./assets/icons/icon.svg" alt="" width="38" height="38">
           <div>
-            <div class="passport-kicker">International Companion Animal Passport</div>
-            <div class="passport-doc-name">${escapeHtml(pet.name)} — ${escapeHtml(pet.breed || pet.species || 'Dog')}</div>
+            <div class="passport-kicker">${isManualPassport ? 'Official Companion Animal Passport' : 'Digital Family Pet Passport · Auto-Generated'}</div>
+            <div class="passport-doc-name">${escapeHtml(pet.name)}${pet.breed ? ` — ${escapeHtml(pet.breed)}` : ''}</div>
           </div>
         </div>
         <div class="passport-number-block">
-          <div class="passport-number-label">Passport No. · ${escapeHtml(pp.issuingCountry || 'USA')}</div>
-          <div class="passport-number-val">${escapeHtml(pp.passportNumber || 'UNASSIGNED')}</div>
+          <div class="passport-number-label">${isManualPassport ? 'Passport No.' : 'Auto Document ID'} · ${escapeHtml(pp.issuingCountry || 'USA')}</div>
+          <div class="passport-number-val">${escapeHtml(passportId)}</div>
         </div>
       </div>
 
       <div class="passport-spread">
         <div class="passport-photo-col">
-          <img
-            class="passport-photo"
-            src="${escapeHtml(pet.photoUrl || './assets/icons/icon.svg')}"
-            alt="Passport photograph of ${escapeHtml(pet.name)}"
-            width="184"
-            height="184"
-          >
+          ${
+            hasPhoto
+              ? `<img class="passport-photo" src="${escapeHtml(pet.photoUrl)}" alt="Passport photograph of ${escapeHtml(pet.name)}" width="184" height="184">`
+              : `<div class="passport-photo" style="display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#162B41,#2D4E42);color:#E5C882;font-family:var(--font-serif);font-size:3.2rem;font-weight:700;">
+                   ${escapeHtml((pet.name || 'P').charAt(0).toUpperCase())}
+                 </div>`
+          }
           <div class="passport-stamp">
             ${escapeHtml(pet.species || 'Dog')} · ${escapeHtml(formatAge(pet.dob))}
           </div>
@@ -101,7 +169,7 @@ function renderBookletTab(pet, editable, df) {
           </div>
           <div class="p-field">
             <span class="p-label">Species / Breed</span>
-            <span class="p-value">${escapeHtml(pet.species || 'Dog')} · ${escapeHtml(pet.breed || '—')}</span>
+            <span class="p-value">${escapeHtml(pet.species || 'Dog')}${pet.breed ? ` · ${escapeHtml(pet.breed)}` : ''}</span>
           </div>
           <div class="p-field">
             <span class="p-label">Sex</span>
@@ -112,35 +180,94 @@ function renderBookletTab(pet, editable, df) {
             <span class="p-value tabular">${escapeHtml(formatDate(pet.dob, df))}</span>
           </div>
           <div class="p-field">
+            <span class="p-label">Latest Weight</span>
+            <span class="p-value tabular">${escapeHtml(formatWeight(latestWeight, settings.weightUnit))}</span>
+          </div>
+          <div class="p-field">
             <span class="p-label">Coat Color</span>
             <span class="p-value">${escapeHtml(pet.coatColor || '—')}</span>
           </div>
-          <div class="p-field">
-            <span class="p-label">Issue Date</span>
-            <span class="p-value tabular">${escapeHtml(formatDate(pp.issueDate, df))}</span>
-          </div>
           <div class="p-field span-3">
-            <span class="p-label">Distinguishing Markings</span>
-            <span class="p-value">${escapeHtml(pet.markings || 'None recorded')}</span>
+            <span class="p-label">Registered Owner(s)</span>
+            <span class="p-value">${escapeHtml(ownersList)}${pp.ownerPhone ? ` · ${escapeHtml(pp.ownerPhone)}` : ''}</span>
           </div>
-
+          ${
+            pet.markings
+              ? `<div class="p-field span-3">
+                   <span class="p-label">Distinguishing Markings</span>
+                   <span class="p-value">${escapeHtml(pet.markings)}</span>
+                 </div>`
+              : ''
+          }
           <div class="p-field span-2">
             <span class="p-label">ISO Microchip / Transponder No.</span>
-            <span class="p-value mono">${escapeHtml(pp.microchipNumber || 'Not recorded')}</span>
+            <span class="p-value mono">${escapeHtml(pp.microchipNumber || 'Not entered yet')}</span>
           </div>
           <div class="p-field">
             <span class="p-label">Implant Date</span>
             <span class="p-value tabular">${escapeHtml(formatDate(pp.microchipDate, df))}</span>
           </div>
           <div class="p-field span-2">
-            <span class="p-label">Implant Location</span>
-            <span class="p-value">${escapeHtml(pp.microchipLocation || '—')}</span>
+            <span class="p-label">Microchip Registry &amp; Location</span>
+            <span class="p-value">${escapeHtml([pp.microchipRegistry, pp.microchipLocation].filter(Boolean).join(' · ') || '—')}</span>
           </div>
           <div class="p-field">
-            <span class="p-label">Microchip Registry</span>
-            <span class="p-value">${escapeHtml(pp.microchipRegistry || '—')}</span>
+            <span class="p-label">License / Insurance</span>
+            <span class="p-value">${escapeHtml([pp.insuranceProvider, pp.cityLicense].filter(Boolean).join(' · ') || '—')}</span>
           </div>
         </div>
+      </div>
+
+      <!-- Live Auto-Synced Vaccination Stamp Section inside the Passport -->
+      <div class="passport-section-divider">
+        <div class="card-header" style="margin-bottom:10px;">
+          <div>
+            <div class="p-label">Section IV · Auto-Synced Vaccination Record</div>
+            <h3 style="margin-top:2px;">Immunizations (${vaccines.length})</h3>
+          </div>
+          ${
+            editable
+              ? `<button type="button" class="btn btn-sm" data-action="open-modal" data-modal="vaccine-form">
+                   ${icon('plus')} Log Vaccine
+                 </button>`
+              : ''
+          }
+        </div>
+        ${
+          vaccines.length
+            ? `<div class="table-wrap">
+                 <table class="data-table">
+                   <thead>
+                     <tr>
+                       <th>Vaccine</th>
+                       <th>Given</th>
+                       <th>Valid Until</th>
+                       <th>Status</th>
+                       <th>Brand / Lot #</th>
+                       <th>Veterinarian / Clinic</th>
+                     </tr>
+                   </thead>
+                   <tbody>
+                     ${vaccines
+                       .map((v) => {
+                         const st = getDueStatus(v.nextDueDate);
+                         return `
+                           <tr>
+                             <td><strong>${escapeHtml(v.name)}</strong></td>
+                             <td class="tabular">${escapeHtml(formatDate(v.dateGiven, df))}</td>
+                             <td class="tabular">${escapeHtml(formatDate(v.nextDueDate, df))}</td>
+                             <td><span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span></td>
+                             <td>${escapeHtml(v.brand || '—')}${v.lotNumber ? ` <span class="mono muted">(${escapeHtml(v.lotNumber)})</span>` : ''}</td>
+                             <td>${escapeHtml(v.vetClinic || '—')}</td>
+                           </tr>
+                         `;
+                       })
+                       .join('')}
+                   </tbody>
+                 </table>
+               </div>`
+            : `<p class="muted" style="font-size:0.88rem;">No vaccinations logged yet — add any vaccine in the Health Hub or via <strong>+ Log Vaccine</strong> and it will automatically stamp onto this passport.</p>`
+        }
       </div>
 
       <div class="passport-mrz" aria-label="Machine readable passport summary">
@@ -153,32 +280,61 @@ function renderBookletTab(pet, editable, df) {
       <section class="card">
         <div class="card-header">
           <div>
-            <h2>Issuing Authority &amp; Ownership</h2>
-            <p class="card-subtitle">Official passport issuer, license, and pet insurance identifiers.</p>
+            <h2>Auto-Synced Vet, Insurance &amp; Medical Flags</h2>
+            <p class="card-subtitle">Pulled automatically from ${escapeHtml(pet.name)}’s Health Hub.</p>
           </div>
+          ${
+            editable && !primaryVet
+              ? `<button type="button" class="btn btn-sm" data-action="open-modal" data-modal="vet-form">
+                   ${icon('plus')} Add Vet
+                 </button>`
+              : ''
+          }
         </div>
         <div class="record-list">
           <div class="record-row">
             <div class="record-row-main">
-              <span class="p-label">Issuing Veterinarian &amp; Authority</span>
-              <strong>${escapeHtml(pp.issuingVet || '—')}</strong>
-              <span class="secondary" style="font-size:0.84rem;">${escapeHtml(pp.issuingAuthority || '—')}</span>
+              <span class="p-label">Primary Veterinarian</span>
+              <strong>${escapeHtml(primaryVet ? `${primaryVet.clinic}${primaryVet.name ? ` (${primaryVet.name})` : ''}` : pp.issuingVet || 'Not added yet')}</strong>
+              ${
+                primaryVet?.phone
+                  ? `<a href="${escapeHtml(safeTelHref(primaryVet.phone))}" style="font-size:0.85rem; margin-top:2px;">${escapeHtml(primaryVet.phone)}</a>`
+                  : ''
+              }
             </div>
           </div>
+          ${
+            erVet && erVet !== primaryVet
+              ? `<div class="record-row">
+                   <div class="record-row-main">
+                     <span class="p-label">24/7 Emergency Vet</span>
+                     <strong>${escapeHtml(erVet.clinic)}</strong>
+                     ${erVet.phone ? `<a href="${escapeHtml(safeTelHref(erVet.phone))}" style="font-size:0.85rem;">${escapeHtml(erVet.phone)}</a>` : ''}
+                   </div>
+                 </div>`
+              : ''
+          }
           <div class="record-row">
             <div class="record-row-main">
-              <span class="p-label">Registered Owners</span>
-              <strong>${escapeHtml(pp.ownerPrimary || '—')}</strong>
-              <span class="secondary" style="font-size:0.84rem;">${escapeHtml(pp.ownerPhone || '')} ${pp.ownerAddress ? '· ' + escapeHtml(pp.ownerAddress) : ''}</span>
-            </div>
-          </div>
-          <div class="record-row">
-            <div class="record-row-main">
-              <span class="p-label">Pet Insurance &amp; City License</span>
-              <strong>${escapeHtml(pp.insuranceProvider || 'No Insurance Recorded')} ${pp.insurancePolicy ? '· ' + escapeHtml(pp.insurancePolicy) : ''}</strong>
+              <span class="p-label">Pet Insurance &amp; License</span>
+              <strong>${escapeHtml(pp.insuranceProvider || 'No Insurance Recorded')}${pp.insurancePolicy ? ` · ${escapeHtml(pp.insurancePolicy)}` : ''}</strong>
               <span class="secondary" style="font-size:0.84rem;">
                 ${pp.insurancePhone ? `Claims: ${escapeHtml(pp.insurancePhone)} · ` : ''}License: ${escapeHtml(pp.cityLicense || '—')}
               </span>
+            </div>
+          </div>
+          <div class="record-row">
+            <div class="record-row-main">
+              <span class="p-label">Allergies &amp; Medical Alerts</span>
+              <div>
+                ${
+                  (pet.allergies || []).length
+                    ? pet.allergies
+                        .map((a) => `<span class="badge badge-danger" style="margin:3px 4px 0 0;">${escapeHtml(a)}</span>`)
+                        .join('')
+                    : '<span class="muted">None recorded</span>'
+                }
+              </div>
             </div>
           </div>
         </div>
@@ -188,7 +344,7 @@ function renderBookletTab(pet, editable, df) {
         <div class="card-header">
           <div>
             <h2>Rabies Serological / FAVN Titer Tests</h2>
-            <p class="card-subtitle">Required for Japan, Australia, Hawaii, and EU/UK re-entry verification.</p>
+            <p class="card-subtitle">Required for international destinations such as EU/UK re-entry, Japan, or Australia.</p>
           </div>
           ${
             editable
@@ -375,7 +531,7 @@ function renderVaultTab(pet, editable, store) {
         <div>
           <h2>Document Vault &amp; Offline Travel Pack</h2>
           <p class="card-subtitle">
-            Scans live privately in your household’s Google Drive <code>documents/</code> folder.
+            Scans live privately in your Google Drive <code>documents/</code> folder.
             Pin essential scans to cache them locally for weak-signal airport or clinic checks.
           </p>
         </div>
