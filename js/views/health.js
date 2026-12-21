@@ -103,9 +103,13 @@ function renderVaccinesTab(pet, editable, settings) {
                        const st = getDueStatus(v.nextDueDate);
                        return `
                          <tr>
-                           <td><strong>${escapeHtml(v.name)}</strong>${v.notes ? `<div class="field-hint">${escapeHtml(v.notes)}</div>` : ''}</td>
+                           <td>
+                             <strong>${escapeHtml(v.name)}</strong>
+                             ${v.doseStage ? `<div><span class="badge badge-gold" style="margin-top:3px;">${escapeHtml(v.doseStage)}</span></div>` : ''}
+                             ${v.notes ? `<div class="field-hint">${escapeHtml(v.notes)}</div>` : ''}
+                           </td>
                            <td class="tabular">${escapeHtml(formatDate(v.dateGiven, df))}</td>
-                           <td class="tabular"><strong>${escapeHtml(formatDate(v.nextDueDate, df))}</strong></td>
+                           <td class="tabular"><strong>${v.nextDueDate ? escapeHtml(formatDate(v.nextDueDate, df)) : '—'}</strong></td>
                            <td><span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span></td>
                            <td>${escapeHtml(v.brand || '—')}${v.lotNumber ? ` <span class="mono muted">(${escapeHtml(v.lotNumber)})</span>` : ''}</td>
                            <td>${escapeHtml(v.vetClinic || '—')}</td>
@@ -133,8 +137,8 @@ function renderVaccinesTab(pet, editable, settings) {
       <section class="card">
         <div class="card-header">
           <div>
-            <h2>Recurring Preventatives</h2>
-            <p class="card-subtitle">Heartworm, flea, tick, and deworming schedules.</p>
+            <h2>Preventatives &amp; Dewormers</h2>
+            <p class="card-subtitle">Heartworm, flea, tick (e.g., Simparica Trio), and deworming treatments.</p>
           </div>
           ${
             editable
@@ -158,8 +162,9 @@ function renderVaccinesTab(pet, editable, settings) {
                              <span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span>
                            </div>
                            <div class="record-row-meta">
-                             <span>${escapeHtml(p.frequency || 'Monthly')} · ${escapeHtml(p.dosage || '—')}</span>
-                             <span class="tabular">Next: ${escapeHtml(formatDate(p.nextDueDate, df))}</span>
+                             <span>${escapeHtml(p.frequency || 'Monthly')}${p.dosage ? ` · ${escapeHtml(p.dosage)}` : ''}</span>
+                             ${p.lastGivenDate ? `<span class="tabular">Given: ${escapeHtml(formatDate(p.lastGivenDate, df))}</span>` : ''}
+                             ${p.nextDueDate ? `<span class="tabular">Next: ${escapeHtml(formatDate(p.nextDueDate, df))}</span>` : ''}
                            </div>
                            ${p.notes ? `<p class="field-hint">${escapeHtml(p.notes)}</p>` : ''}
                          </div>

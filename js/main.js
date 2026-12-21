@@ -27,7 +27,7 @@ import { buildICS, collectReminders, escapeHtml } from './utils.js';
 import { renderAuthView } from './views/auth.js';
 import { renderBoardingView } from './views/boarding.js';
 import { renderHealthView } from './views/health.js';
-import { openDocumentPreviewModal, openModal } from './views/modals.js';
+import { openDocumentPreviewModal, openModal, showDialogError } from './views/modals.js';
 import { renderOverviewView } from './views/overview.js';
 import { renderPassportView } from './views/passport.js';
 import { renderRemindersView } from './views/reminders.js';
@@ -43,13 +43,18 @@ const NAV_ITEMS = [
 ];
 
 export function showToast(message, isError = false) {
+  const openDlg = document.querySelector('dialog#app-dialog[open]');
+  if (isError && openDlg && openDlg.querySelector('#dialog-alert')) {
+    showDialogError(openDlg, message);
+    return;
+  }
   const region = document.getElementById('toast-region');
   if (!region) return;
   const el = document.createElement('div');
   el.className = `toast${isError ? ' error' : ''}`;
   el.textContent = message;
   region.appendChild(el);
-  setTimeout(() => el.remove(), 4200);
+  setTimeout(() => el.remove(), 5200);
 }
 
 function downloadTextFile(filename, content, mime = 'text/calendar;charset=utf-8') {

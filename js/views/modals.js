@@ -1,8 +1,14 @@
 /* ==========================================================================
-   Accessible Native <dialog> Modals — Always-Visible Pinned OK Footer
-   + Multi-Owner Picker for Family Pets
+   Accessible Native <dialog> Modals — Pinned OK Footer, Unblurred In-Dialog
+   Error Alerts, dd/mmm/yyyy Date Dropdowns (stored as yyyy/mm/dd), and
+   Species-Filtered Dog & Cat Vaccination / Preventative Selection Pills
    ========================================================================== */
 
+import {
+  getPreventativesForSpecies,
+  getVaccinesForSpecies,
+  VACCINE_DOSE_STAGES,
+} from '../catalog.js';
 import { TRAVEL_DESTINATION_PRESETS } from '../demo-data.js';
 import { icon } from '../icons.js';
 import {
@@ -17,7 +23,15 @@ import {
   store,
   updateHouseholdSettings,
 } from '../store.js';
-import { escapeHtml, fromStoredLbs, toStoredLbs, todayISO, uid } from '../utils.js';
+import {
+  escapeHtml,
+  fromStoredLbs,
+  parseISODate,
+  SHORT_MONTHS,
+  toStoredLbs,
+  todayISO,
+  uid,
+} from '../utils.js';
 
 let activeModalCleanup = null;
 
@@ -28,6 +42,94 @@ export function closeDialog() {
     activeModalCleanup = null;
   }
   if (dlg?.open) dlg.close();
+}
+
+/**
+ * Display a crisp, unblurred error banner INSIDE the open <dialog> (Top Layer).
+ */
+export function showDialogError(dlg, message) {
+  const box = dlg?.querySelector('#dialog-alert');
+  if (!box) return;
+  box.innerHTML = `<span>${escapeHtml(message)}</span>`;
+  box.hidden = false;
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function clearDialogError(dlg) {
+  const box = dlg?.querySelector('#dialog-alert');
+  if (!box) return;
+  box.innerHTML = '';
+  box.hidden = true;
+}
+
+/**
+ * Render an unambiguous 3-part dd / MMM / yyyy dropdown date picker.
+ * Values are parsed and saved strictly in ISO yyyy/mm/dd format.
+ */
+function renderDateDropdown(name, initialISO = '', opts = {}) {
+  const { required = false, minYear = 2005, maxYear = 2036 } = opts;
+  const parsed = parseISODate(initialISO);
+  const selDay = parsed ? parsed.getDate() : '';
+  const selMonth = parsed ? parsed.getMonth() + 1 : '';
+  const selYear = parsed ? parsed.getFullYear() : '';
+  const reqAttr = required ? 'required' : '';
+
+  const days = Array.from({ length: 31 }, (_, i) => i + 1)
+    .map((d) => {
+      const dd = String(d).padStart(2, '0');
+      return `<option value="${dd}" ${selDay === d ? 'selected' : ''}>${dd}</option>`;
+    })
+    .join('');
+
+  const months = SHORT_MONTHS.map((label, idx) => {
+    const mm = String(idx + 1).padStart(2, '0');
+    return `<option value="${mm}" ${selMonth === idx + 1 ? 'selected' : ''}>${label}</option>`;
+  }).join('');
+
+  const years = [];
+  for (let y = maxYear; y >= minYear; y -= 1) {
+    years.push(`<option value="${y}" ${selYear === y ? 'selected' : ''}>${y}</option>`);
+  }
+
+  return `
+    <div class="date-dropdown-row" data-date-group="${escapeHtml(name)}">
+      <select name="${escapeHtml(name)}_day" aria-label="Day" ${reqAttr}>
+        <option value="">DD</option>
+        ${days}
+      </select>
+      <select name="${escapeHtml(name)}_month" aria-label="Month" ${reqAttr}>
+        <option value="">MMM</option>
+        ${months}
+      </select>
+      <select name="${escapeHtml(name)}_year" aria-label="Year" ${reqAttr}>
+        <option value="">YYYY</option>
+        ${years.join('')}
+      </select>
+    </div>
+  `;
+}
+
+/**
+ * Read a 3-part dd / MMM / yyyy date dropdown and return canonical ISO yyyy/mm/dd.
+ * Throws a user-friendly error on partial or invalid calendar dates (e.g., 31/Feb/2026).
+ */
+function readDateDropdown(fd, name, label, required = false) {
+  const d = String(fd.get(`${name}_day`) || '').trim();
+  const m = String(fd.get(`${name}_month`) || '').trim();
+  const y = String(fd.get(`${name}_year`) || '').trim();
+
+  if (!d && !m && !y) {
+    if (required) throw new Error(`Please select a complete date for ${label}.`);
+    return '';
+  }
+  if (!d || !m || !y) {
+    throw new Error(`Please select Day, Month, and Year for ${label} (or leave all three blank).`);
+  }
+  const isoSlash = `${y}/${m}/${d}`;
+  if (!parseISODate(isoSlash)) {
+    throw new Error(`Invalid calendar date selected for ${label} (${d}/${SHORT_MONTHS[Number(m) - 1] || m}/${y}).`);
+  }
+  return isoSlash;
 }
 
 function showDialogHTML(title, bodyHTML, footerHTML = '') {
@@ -162,7 +264,7 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
           </div>
 
           <div class="field">
-            <label for="f-species">Species</label>
+            <label for="f-species">Species (filters vaccinations &amp; preventatives)</label>
             <select id="f-species" name="species">
               ${['Dog', 'Cat', 'Bird', 'Rabbit', 'Other']
                 .map(
@@ -176,15 +278,15 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
             <label for="f-sex">Sex &amp; Status</label>
             <input id="f-sex" name="sex" value="${escapeHtml(existingPet?.sex || '')}" placeholder="e.g., Male (Neutered)">
           </div>
-          <div class="field">
-            <label for="f-dob">Date of Birth</label>
-            <input id="f-dob" name="dob" type="date" value="${escapeHtml(existingPet?.dob || '')}">
+          <div class="field full">
+            <label>Date of Birth (DD / MMM / YYYY)</label>
+            ${renderDateDropdown('dob', existingPet?.dob || '', { minYear: 2005, maxYear: 2028 })}
           </div>
           <div class="field">
             <label for="f-coat">Coat Color</label>
             <input id="f-coat" name="coatColor" value="${escapeHtml(existingPet?.coatColor || '')}">
           </div>
-          <div class="field full">
+          <div class="field">
             <label for="f-markings">Distinguishing Markings</label>
             <input id="f-markings" name="markings" value="${escapeHtml(existingPet?.markings || '')}">
           </div>
@@ -197,12 +299,12 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
                 <input id="f-chip" name="microchipNumber" value="${escapeHtml(pp.microchipNumber || '')}">
               </div>
               <div class="field">
-                <label for="f-chip-date">Microchip Implant Date</label>
-                <input id="f-chip-date" name="microchipDate" type="date" value="${escapeHtml(pp.microchipDate || '')}">
-              </div>
-              <div class="field">
                 <label for="f-chip-loc">Implant Location</label>
                 <input id="f-chip-loc" name="microchipLocation" value="${escapeHtml(pp.microchipLocation || 'Between shoulder blades')}">
+              </div>
+              <div class="field full">
+                <label>Microchip Implant Date (DD / MMM / YYYY)</label>
+                ${renderDateDropdown('microchipDate', pp.microchipDate || '', { minYear: 2010, maxYear: 2030 })}
               </div>
               <div class="field">
                 <label for="f-chip-reg">Microchip Registry</label>
@@ -267,6 +369,7 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
           </details>
         </div>
       </div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
       <div class="dialog-footer">
         ${isEdit ? '<button type="button" class="btn btn-danger" style="margin-right:auto;" id="delete-pet-btn">Delete Pet</button>' : ''}
         <button type="button" class="btn" data-dialog-close>Cancel</button>
@@ -289,90 +392,101 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
         closeDialog();
         showToast(`${existingPet.name} removed.`);
       } catch (err) {
-        showToast(err.message, true);
+        showDialogError(dlg, err.message);
       }
     });
   }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    clearDialogError(dlg);
     const submitBtn = dlg.querySelector('#pet-submit-btn');
+    const restoreBtn = () => {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${icon('check')} ${isEdit ? 'OK · Save Changes' : 'OK · Add Pet'}`;
+      }
+    };
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.textContent = 'Saving…';
     }
-    const fd = new FormData(form);
-    let photoUrl = existingPet?.photoUrl || '';
-    const photoFile = fd.get('photoFile');
-    if (photoFile && photoFile.size > 0) {
-      try {
-        photoUrl = await resizeImageToDataURL(photoFile, 640);
-      } catch {
-        // fallback to existing photo
-      }
-    }
-
-    const checkedOwners = fd.getAll('owners').map((s) => String(s).trim()).filter(Boolean);
-    const customOwners = String(fd.get('customOwners') || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const owners = Array.from(new Set([...checkedOwners, ...customOwners]));
-
-    const allergies = String(fd.get('allergies') || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const payload = {
-      ...(existingPet || {
-        titerTests: [],
-        travelPlans: [],
-        vets: [],
-        vaccines: [],
-        preventatives: [],
-        medications: [],
-        conditions: [],
-        visits: [],
-        expenses: [],
-        boardingFacilities: [],
-        boardingStays: [],
-        careGuide: {},
-        documents: [],
-      }),
-      householdId: existingPet?.householdId || String(fd.get('householdId') || defaultHhId),
-      name: String(fd.get('name') || '').trim(),
-      owners,
-      species: String(fd.get('species') || 'Dog'),
-      breed: String(fd.get('breed') || '').trim(),
-      sex: String(fd.get('sex') || '').trim(),
-      dob: String(fd.get('dob') || ''),
-      coatColor: String(fd.get('coatColor') || '').trim(),
-      markings: String(fd.get('markings') || '').trim(),
-      photoUrl,
-      allergies,
-      passport: {
-        ...(existingPet?.passport || {}),
-        passportNumber: String(fd.get('passportNumber') || '').trim(),
-        issuingCountry: String(fd.get('issuingCountry') || 'USA').toUpperCase(),
-        issuingAuthority: existingPet?.passport?.issuingAuthority || '',
-        issuingVet: String(fd.get('issuingVet') || '').trim(),
-        issueDate: existingPet?.passport?.issueDate || todayISO(),
-        microchipNumber: String(fd.get('microchipNumber') || '').trim(),
-        microchipDate: String(fd.get('microchipDate') || ''),
-        microchipLocation: String(fd.get('microchipLocation') || '').trim(),
-        microchipRegistry: String(fd.get('microchipRegistry') || '').trim(),
-        insuranceProvider: String(fd.get('insuranceProvider') || '').trim(),
-        insurancePolicy: String(fd.get('insurancePolicy') || '').trim(),
-        insurancePhone: String(fd.get('insurancePhone') || '').trim(),
-        cityLicense: String(fd.get('cityLicense') || '').trim(),
-        ownerPrimary: owners.join(', ') || existingPet?.passport?.ownerPrimary || '',
-        ownerPhone: String(fd.get('ownerPhone') || '').trim(),
-        ownerAddress: String(fd.get('ownerAddress') || '').trim(),
-      },
-    };
 
     try {
+      const fd = new FormData(form);
+      const dob = readDateDropdown(fd, 'dob', 'Date of Birth', false);
+      const microchipDate = readDateDropdown(fd, 'microchipDate', 'Microchip Implant Date', false);
+
+      let photoUrl = existingPet?.photoUrl || '';
+      const photoFile = fd.get('photoFile');
+      if (photoFile && photoFile.size > 0) {
+        try {
+          photoUrl = await resizeImageToDataURL(photoFile, 640);
+        } catch {
+          // fallback to existing photo
+        }
+      }
+
+      const checkedOwners = fd.getAll('owners').map((s) => String(s).trim()).filter(Boolean);
+      const customOwners = String(fd.get('customOwners') || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const owners = Array.from(new Set([...checkedOwners, ...customOwners]));
+
+      const allergies = String(fd.get('allergies') || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const payload = {
+        ...(existingPet || {
+          titerTests: [],
+          travelPlans: [],
+          vets: [],
+          vaccines: [],
+          preventatives: [],
+          medications: [],
+          conditions: [],
+          visits: [],
+          expenses: [],
+          boardingFacilities: [],
+          boardingStays: [],
+          careGuide: {},
+          documents: [],
+        }),
+        householdId: existingPet?.householdId || String(fd.get('householdId') || defaultHhId),
+        name: String(fd.get('name') || '').trim(),
+        owners,
+        species: String(fd.get('species') || 'Dog'),
+        breed: String(fd.get('breed') || '').trim(),
+        sex: String(fd.get('sex') || '').trim(),
+        dob,
+        coatColor: String(fd.get('coatColor') || '').trim(),
+        markings: String(fd.get('markings') || '').trim(),
+        photoUrl,
+        allergies,
+        passport: {
+          ...(existingPet?.passport || {}),
+          passportNumber: String(fd.get('passportNumber') || '').trim(),
+          issuingCountry: String(fd.get('issuingCountry') || 'USA').toUpperCase(),
+          issuingAuthority: existingPet?.passport?.issuingAuthority || '',
+          issuingVet: String(fd.get('issuingVet') || '').trim(),
+          issueDate: existingPet?.passport?.issueDate || todayISO(),
+          microchipNumber: String(fd.get('microchipNumber') || '').trim(),
+          microchipDate,
+          microchipLocation: String(fd.get('microchipLocation') || '').trim(),
+          microchipRegistry: String(fd.get('microchipRegistry') || '').trim(),
+          insuranceProvider: String(fd.get('insuranceProvider') || '').trim(),
+          insurancePolicy: String(fd.get('insurancePolicy') || '').trim(),
+          insurancePhone: String(fd.get('insurancePhone') || '').trim(),
+          cityLicense: String(fd.get('cityLicense') || '').trim(),
+          ownerPrimary: owners.join(', ') || existingPet?.passport?.ownerPrimary || '',
+          ownerPhone: String(fd.get('ownerPhone') || '').trim(),
+          ownerAddress: String(fd.get('ownerAddress') || '').trim(),
+        },
+      };
+
       if (customOwners.length) {
         await addFamilyMembers(customOwners);
       }
@@ -380,30 +494,43 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
       closeDialog();
       showToast(isEdit ? `${payload.name} updated.` : `${payload.name} added!`);
     } catch (err) {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = isEdit ? 'OK · Save Changes' : 'OK · Add Pet';
-      }
-      showToast(err.message, true);
+      restoreBtn();
+      showDialogError(dlg, err?.message || 'Could not save pet.');
     }
   });
 }
 
-function openSimpleListModal(title, fieldsHtml, onBuildItem, pet, listKey, showToast) {
+function openSimpleListModal(title, fieldsHtml, onBuildItem, pet, listKey, showToast, afterRender = null) {
   const html = `
     <form id="modal-form" class="dialog-form">
       <div class="dialog-body"><div class="form-grid">${fieldsHtml}</div></div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
       <div class="dialog-footer">
         <button type="button" class="btn" data-dialog-close>Cancel</button>
-        <button type="submit" class="btn btn-primary">${icon('check')} OK · Save</button>
+        <button type="submit" class="btn btn-primary" id="modal-submit-btn">${icon('check')} OK · Save</button>
       </div>
     </form>
   `;
   const dlg = showDialogHTML(title, html);
+  if (typeof afterRender === 'function') afterRender(dlg);
+
   dlg.querySelector('#modal-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    clearDialogError(dlg);
+    const submitBtn = dlg.querySelector('#modal-submit-btn');
+    const restoreBtn = () => {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${icon('check')} OK · Save`;
+      }
+    };
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving…';
+    }
+
     try {
+      const fd = new FormData(e.currentTarget);
       const item = onBuildItem(fd);
       await savePet({
         ...pet,
@@ -412,62 +539,221 @@ function openSimpleListModal(title, fieldsHtml, onBuildItem, pet, listKey, showT
       closeDialog();
       showToast('Record saved — Pet Passport auto-updated.');
     } catch (err) {
-      showToast(err.message, true);
+      restoreBtn();
+      showDialogError(dlg, err?.message || 'Could not save record.');
     }
   });
 }
 
 function openVaccineModal(pet, showToast) {
+  const species = pet.species || 'Dog';
+  const catalog = getVaccinesForSpecies(species);
+  const allBrands = Array.from(new Set(catalog.flatMap((c) => c.brands || [])));
+
   openSimpleListModal(
-    `Log Vaccination for ${pet.name}`,
+    `Log ${species} Vaccination — ${pet.name}`,
     `
-      <div class="field full"><label>Vaccine Name *</label><input name="name" required placeholder="Rabies, DHPP, Bordetella, Leptospirosis, Lyme…"></div>
-      <div class="field"><label>Date Given *</label><input name="dateGiven" type="date" required value="${todayISO()}"></div>
-      <div class="field"><label>Next Due Date *</label><input name="nextDueDate" type="date" required></div>
-      <div class="field"><label>Manufacturer / Brand</label><input name="brand" placeholder="e.g., Nobivac 3-Rabies"></div>
-      <div class="field"><label>Lot / Batch Number</label><input name="lotNumber"></div>
-      <div class="field full"><label>Administering Vet / Clinic</label><input name="vetClinic" value="${escapeHtml(pet.vets?.[0]?.clinic || '')}"></div>
-      <div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
+      <div class="field full">
+        <label>Quick-Select ${escapeHtml(species)} Vaccine (tap a pill or type below)</label>
+        <div class="quick-pill-group" id="vaccine-pills">
+          ${catalog
+            .map(
+              (v, idx) => `
+              <button type="button" class="quick-pill" data-catalog-idx="${idx}">
+                ${escapeHtml(v.short)}
+              </button>`
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="field full">
+        <label for="vac-name">Vaccine Name *</label>
+        <input id="vac-name" name="name" required list="vac-name-list" placeholder="e.g., DAPP / DHPP (5-Way), Rabies, Bordetella…">
+        <datalist id="vac-name-list">
+          ${catalog.map((v) => `<option value="${escapeHtml(v.name)}"></option>`).join('')}
+        </datalist>
+      </div>
+
+      <div class="field">
+        <label for="vac-stage">Dose / Series Stage (optional)</label>
+        <select id="vac-stage" name="doseStage">
+          ${VACCINE_DOSE_STAGES.map(
+            (st) => `<option value="${escapeHtml(st)}">${escapeHtml(st || '— Select stage (optional) —')}</option>`
+          ).join('')}
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="vac-brand">Manufacturer / Product / Formulation</label>
+        <input id="vac-brand" name="brand" list="vac-brand-list" placeholder="e.g., Zoetis — CDV-CAV2-CPIV-CPV MLV">
+        <datalist id="vac-brand-list">
+          ${allBrands.map((b) => `<option value="${escapeHtml(b)}"></option>`).join('')}
+        </datalist>
+      </div>
+
+      <div class="field full">
+        <label>Date Given * (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('dateGiven', todayISO(), { required: true, minYear: 2010, maxYear: 2030 })}
+      </div>
+
+      <div class="field full">
+        <label>Next Due Date — Optional (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('nextDueDate', '', { required: false, minYear: 2020, maxYear: 2036 })}
+        <span class="field-hint">Optional: leave blank for completed puppy/kitten series shots or one-time vaccines. Saved in ISO <code>yyyy/mm/dd</code>.</span>
+      </div>
+
+      <div class="field">
+        <label for="vac-lot">Lot / Batch Number</label>
+        <input id="vac-lot" name="lotNumber" placeholder="Optional">
+      </div>
+      <div class="field">
+        <label for="vac-clinic">Administering Vet / Rescue / Clinic</label>
+        <input id="vac-clinic" name="vetClinic" value="${escapeHtml(pet.vets?.[0]?.clinic || '')}">
+      </div>
+      <div class="field full">
+        <label for="vac-notes">Notes</label>
+        <textarea id="vac-notes" name="notes" placeholder="e.g., Given at 3 months old by rescue"></textarea>
+      </div>
     `,
-    (fd) => ({
-      id: uid('vac'),
-      name: String(fd.get('name')).trim(),
-      dateGiven: String(fd.get('dateGiven')),
-      nextDueDate: String(fd.get('nextDueDate')),
-      brand: String(fd.get('brand') || '').trim(),
-      lotNumber: String(fd.get('lotNumber') || '').trim(),
-      vetClinic: String(fd.get('vetClinic') || '').trim(),
-      notes: String(fd.get('notes') || '').trim(),
-    }),
+    (fd) => {
+      const dateGiven = readDateDropdown(fd, 'dateGiven', 'Date Given', true);
+      const nextDueDate = readDateDropdown(fd, 'nextDueDate', 'Next Due Date', false);
+      return {
+        id: uid('vac'),
+        name: String(fd.get('name')).trim(),
+        doseStage: String(fd.get('doseStage') || '').trim(),
+        dateGiven,
+        nextDueDate,
+        brand: String(fd.get('brand') || '').trim(),
+        lotNumber: String(fd.get('lotNumber') || '').trim(),
+        vetClinic: String(fd.get('vetClinic') || '').trim(),
+        notes: String(fd.get('notes') || '').trim(),
+      };
+    },
     pet,
     'vaccines',
-    showToast
+    showToast,
+    (dlg) => {
+      const pillsWrap = dlg.querySelector('#vaccine-pills');
+      const nameInput = dlg.querySelector('#vac-name');
+      const brandInput = dlg.querySelector('#vac-brand');
+      const brandList = dlg.querySelector('#vac-brand-list');
+      if (!pillsWrap || !nameInput) return;
+
+      pillsWrap.addEventListener('click', (ev) => {
+        const pill = ev.target.closest('.quick-pill');
+        if (!pill) return;
+        const item = catalog[Number(pill.dataset.catalogIdx)];
+        if (!item) return;
+        pillsWrap.querySelectorAll('.quick-pill').forEach((b) => b.classList.remove('selected'));
+        pill.classList.add('selected');
+        nameInput.value = item.name;
+        if (brandList && item.brands?.length) {
+          brandList.innerHTML = item.brands
+            .map((b) => `<option value="${escapeHtml(b)}"></option>`)
+            .join('');
+          if (brandInput && !brandInput.value.trim()) {
+            brandInput.placeholder = item.brands[0];
+          }
+        }
+      });
+    }
   );
 }
 
 function openPreventativeModal(pet, showToast) {
+  const species = pet.species || 'Dog';
+  const catalog = getPreventativesForSpecies(species);
+
   openSimpleListModal(
-    `Add Preventative for ${pet.name}`,
+    `Add ${species} Preventative / Dewormer — ${pet.name}`,
     `
-      <div class="field full"><label>Product Name *</label><input name="name" required placeholder="Simparica Trio, Heartgard, NexGard…"></div>
-      <div class="field"><label>Frequency</label><select name="frequency"><option>Monthly</option><option>Every 3 Months</option><option>Every 6 Months</option><option>Annual</option></select></div>
-      <div class="field"><label>Dosage</label><input name="dosage" placeholder="1 chewable"></div>
-      <div class="field"><label>Last Given</label><input name="lastGivenDate" type="date" value="${todayISO()}"></div>
-      <div class="field"><label>Next Due Date *</label><input name="nextDueDate" type="date" required></div>
-      <div class="field full"><label>Notes</label><input name="notes"></div>
+      <div class="field full">
+        <label>Quick-Select ${escapeHtml(species)} Preventative or Dewormer</label>
+        <div class="quick-pill-group" id="prev-pills">
+          ${catalog
+            .map(
+              (p, idx) => `
+              <button type="button" class="quick-pill" data-catalog-idx="${idx}">
+                ${escapeHtml(p.short)}
+              </button>`
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="field full">
+        <label for="prev-name">Product / Treatment Name *</label>
+        <input id="prev-name" name="name" required list="prev-name-list" placeholder="e.g., Simparica Trio, Quad Dewormer (Panacur + Pyrantel)…">
+        <datalist id="prev-name-list">
+          ${catalog.map((p) => `<option value="${escapeHtml(p.name)}"></option>`).join('')}
+        </datalist>
+      </div>
+
+      <div class="field">
+        <label for="prev-freq">Frequency</label>
+        <select id="prev-freq" name="frequency">
+          <option>Monthly</option>
+          <option>Every 2 Months</option>
+          <option>Every 3 Months</option>
+          <option>Every 6 Months</option>
+          <option>Annual</option>
+          <option>One-Time / As Directed</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="prev-dose">Dosage</label>
+        <input id="prev-dose" name="dosage" placeholder="e.g., 1 chewable">
+      </div>
+
+      <div class="field full">
+        <label>Date Given / Last Given (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('lastGivenDate', todayISO(), { required: false, minYear: 2010, maxYear: 2030 })}
+      </div>
+
+      <div class="field full">
+        <label>Next Due Date — Optional (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('nextDueDate', '', { required: false, minYear: 2020, maxYear: 2036 })}
+        <span class="field-hint">Optional: leave blank for one-time rescue dewormers or completed treatments.</span>
+      </div>
+
+      <div class="field full">
+        <label for="prev-notes">Notes</label>
+        <input id="prev-notes" name="notes" placeholder="e.g., Heartworm + flea/tick monthly or day-1 rescue dewormer">
+      </div>
     `,
     (fd) => ({
       id: uid('prev'),
       name: String(fd.get('name')).trim(),
       frequency: String(fd.get('frequency')),
       dosage: String(fd.get('dosage') || '').trim(),
-      lastGivenDate: String(fd.get('lastGivenDate') || ''),
-      nextDueDate: String(fd.get('nextDueDate')),
+      lastGivenDate: readDateDropdown(fd, 'lastGivenDate', 'Date Given', false),
+      nextDueDate: readDateDropdown(fd, 'nextDueDate', 'Next Due Date', false),
       notes: String(fd.get('notes') || '').trim(),
     }),
     pet,
     'preventatives',
-    showToast
+    showToast,
+    (dlg) => {
+      const pillsWrap = dlg.querySelector('#prev-pills');
+      const nameInput = dlg.querySelector('#prev-name');
+      const freqSelect = dlg.querySelector('#prev-freq');
+      const doseInput = dlg.querySelector('#prev-dose');
+      if (!pillsWrap || !nameInput) return;
+
+      pillsWrap.addEventListener('click', (ev) => {
+        const pill = ev.target.closest('.quick-pill');
+        if (!pill) return;
+        const item = catalog[Number(pill.dataset.catalogIdx)];
+        if (!item) return;
+        pillsWrap.querySelectorAll('.quick-pill').forEach((b) => b.classList.remove('selected'));
+        pill.classList.add('selected');
+        nameInput.value = item.name;
+        if (freqSelect && item.defaultFrequency) freqSelect.value = item.defaultFrequency;
+        if (doseInput && item.defaultDosage) doseInput.value = item.defaultDosage;
+      });
+    }
   );
 }
 
@@ -529,27 +815,33 @@ function openVisitModal(pet, showToast) {
   openSimpleListModal(
     `Log Vet Visit for ${pet.name}`,
     `
-      <div class="field"><label>Visit Date *</label><input name="date" type="date" required value="${todayISO()}"></div>
+      <div class="field full">
+        <label>Visit Date * (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('date', todayISO(), { required: true, minYear: 2010, maxYear: 2030 })}
+      </div>
       <div class="field"><label>Recorded Weight (${escapeHtml(unit)})</label><input name="weight" type="number" step="0.1" placeholder="${suggested}"></div>
-      <div class="field full"><label>Reason for Visit *</label><input name="reason" required placeholder="Annual exam, vaccination, ear check…"></div>
+      <div class="field"><label>Reason for Visit *</label><input name="reason" required placeholder="Annual exam, vaccination, ear check…"></div>
       <div class="field"><label>Clinic</label><input name="clinic" value="${escapeHtml(pet.vets?.[0]?.clinic || '')}"></div>
       <div class="field"><label>Veterinarian</label><input name="vet" value="${escapeHtml(pet.vets?.[0]?.name || '')}"></div>
       <div class="field full"><label>Diagnosis / Summary</label><input name="diagnosis"></div>
-      <div class="field"><label>Follow-up Date (optional)</label><input name="followUpDate" type="date"></div>
-      <div class="field"><label>Follow-up Reason</label><input name="followUpReason" placeholder="e.g., Recheck ear"></div>
+      <div class="field full">
+        <label>Follow-up Date — Optional (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('followUpDate', '', { required: false, minYear: 2024, maxYear: 2034 })}
+      </div>
+      <div class="field full"><label>Follow-up Reason</label><input name="followUpReason" placeholder="e.g., Recheck ear"></div>
       <div class="field full"><label>Clinical Notes</label><textarea name="notes"></textarea></div>
     `,
     (fd) => {
       const wRaw = fd.get('weight');
       return {
         id: uid('vis'),
-        date: String(fd.get('date')),
+        date: readDateDropdown(fd, 'date', 'Visit Date', true),
         weightLbs: wRaw ? toStoredLbs(Number(wRaw), unit) : null,
         reason: String(fd.get('reason')).trim(),
         clinic: String(fd.get('clinic') || '').trim(),
         vet: String(fd.get('vet') || '').trim(),
         diagnosis: String(fd.get('diagnosis') || '').trim(),
-        followUpDate: String(fd.get('followUpDate') || ''),
+        followUpDate: readDateDropdown(fd, 'followUpDate', 'Follow-up Date', false),
         followUpReason: String(fd.get('followUpReason') || '').trim(),
         notes: String(fd.get('notes') || '').trim(),
       };
@@ -564,17 +856,20 @@ function openExpenseModal(pet, showToast) {
   openSimpleListModal(
     `Log Expense / Insurance Claim`,
     `
-      <div class="field"><label>Date *</label><input name="date" type="date" required value="${todayISO()}"></div>
+      <div class="field full">
+        <label>Date * (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('date', todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
+      </div>
       <div class="field"><label>Category</label><select name="category"><option>Veterinary</option><option>Boarding</option><option>Medications</option><option>Travel &amp; Passport</option><option>Grooming</option><option>Insurance Premium</option></select></div>
+      <div class="field"><label>Total Amount (${escapeHtml(store.settings.currency)}) *</label><input name="amount" type="number" step="0.01" min="0" required></div>
       <div class="field full"><label>Vendor / Clinic *</label><input name="vendor" required></div>
       <div class="field full"><label>Description *</label><input name="description" required></div>
-      <div class="field"><label>Total Amount (${escapeHtml(store.settings.currency)}) *</label><input name="amount" type="number" step="0.01" min="0" required></div>
       <div class="field"><label>Insurance Claim Status</label><select name="claimStatus"><option>Not Claimed</option><option>Pending</option><option>Submitted</option><option>Approved</option><option>Reimbursed</option><option>Denied</option></select></div>
       <div class="field"><label>Amount Reimbursed</label><input name="reimbursedAmount" type="number" step="0.01" min="0" value="0"></div>
     `,
     (fd) => ({
       id: uid('exp'),
-      date: String(fd.get('date')),
+      date: readDateDropdown(fd, 'date', 'Expense Date', true),
       category: String(fd.get('category')),
       vendor: String(fd.get('vendor')).trim(),
       description: String(fd.get('description')).trim(),
@@ -592,17 +887,20 @@ function openTiterModal(pet, showToast) {
   openSimpleListModal(
     `Add FAVN / Rabies Antibody Titer`,
     `
-      <div class="field"><label>Blood Sample Date *</label><input name="sampleDate" type="date" required value="${todayISO()}"></div>
+      <div class="field full">
+        <label>Blood Sample Date * (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('sampleDate', todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
+      </div>
       <div class="field"><label>Result (IU/mL) *</label><input name="resultIuMl" type="number" step="0.01" required placeholder="e.g., 2.84"></div>
+      <div class="field"><label>Certificate Number</label><input name="certificateNo"></div>
       <div class="field full"><label>Approved Laboratory *</label><input name="labName" required placeholder="Kansas State University Rabies Lab (FAVN)"></div>
-      <div class="field full"><label>Certificate Number</label><input name="certificateNo"></div>
       <div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
     `,
     (fd) => {
       const res = Number(fd.get('resultIuMl') || 0);
       return {
         id: uid('titer'),
-        sampleDate: String(fd.get('sampleDate')),
+        sampleDate: readDateDropdown(fd, 'sampleDate', 'Blood Sample Date', true),
         resultIuMl: String(fd.get('resultIuMl')),
         status: res >= 0.5 ? 'Pass (≥ 0.5 IU/mL)' : 'Below 0.5 IU/mL Threshold',
         labName: String(fd.get('labName')).trim(),
@@ -625,11 +923,20 @@ function openTravelModal(pet, showToast) {
     `
       <div class="field full"><label>Compliance Preset</label><select name="presetKey">${presets}</select></div>
       <div class="field full"><label>Destination City / Country *</label><input name="destination" required placeholder="e.g., London, UK or Mumbai, India"></div>
-      <div class="field"><label>Departure Date *</label><input name="departureDate" type="date" required></div>
-      <div class="field"><label>Return Date</label><input name="returnDate" type="date"></div>
+      <div class="field full">
+        <label>Departure Date * (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('departureDate', '', { required: true, minYear: 2025, maxYear: 2036 })}
+      </div>
+      <div class="field full">
+        <label>Return Date — Optional (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('returnDate', '', { required: false, minYear: 2025, maxYear: 2036 })}
+      </div>
       <div class="field full"><label>Airline / Booking Reference</label><input name="airline"></div>
-      <div class="field"><label>Health Cert Endorsed Date (optional)</label><input name="healthCertIssuedDate" type="date"></div>
-      <div class="field"><label class="checkbox-row" style="margin-top:24px;"><input type="checkbox" name="requiresTapeworm" value="1"> Requires Tapeworm 24–120h window</label></div>
+      <div class="field full">
+        <label>Health Certificate Endorsed Date — Optional (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('healthCertIssuedDate', '', { required: false, minYear: 2025, maxYear: 2036 })}
+      </div>
+      <div class="field full"><label class="checkbox-row"><input type="checkbox" name="requiresTapeworm" value="1"> Requires Tapeworm 24–120h window</label></div>
       <div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
     `,
     (fd) => {
@@ -639,10 +946,10 @@ function openTravelModal(pet, showToast) {
         id: uid('trip'),
         presetKey,
         destination: String(fd.get('destination')).trim(),
-        departureDate: String(fd.get('departureDate')),
-        returnDate: String(fd.get('returnDate') || ''),
+        departureDate: readDateDropdown(fd, 'departureDate', 'Departure Date', true),
+        returnDate: readDateDropdown(fd, 'returnDate', 'Return Date', false),
         airline: String(fd.get('airline') || '').trim(),
-        healthCertIssuedDate: String(fd.get('healthCertIssuedDate') || ''),
+        healthCertIssuedDate: readDateDropdown(fd, 'healthCertIssuedDate', 'Health Certificate Date', false),
         requiresTapeworm: Boolean(fd.get('requiresTapeworm')) || preset.requiresTapeworm,
         checklist: preset.checklist.map((text, idx) => ({
           id: uid(`chk_${idx}`),
@@ -699,9 +1006,15 @@ function openStayModal(pet, showToast) {
         <input name="facilityName" required list="fac-datalist" value="${escapeHtml(facilities[0]?.name || '')}">
         <datalist id="fac-datalist">${facilities.map((f) => `<option value="${escapeHtml(f.name)}"></option>`).join('')}</datalist>
       </div>
-      <div class="field"><label>Check-In Date *</label><input name="checkInDate" type="date" required value="${todayISO()}"></div>
-      <div class="field"><label>Check-Out Date *</label><input name="checkOutDate" type="date" required></div>
-      <div class="field"><label>Estimated Cost (${escapeHtml(store.settings.currency)})</label><input name="cost" type="number" step="0.01" min="0"></div>
+      <div class="field full">
+        <label>Check-In Date * (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('checkInDate', todayISO(), { required: true, minYear: 2024, maxYear: 2034 })}
+      </div>
+      <div class="field full">
+        <label>Check-Out Date * (DD / MMM / YYYY)</label>
+        ${renderDateDropdown('checkOutDate', '', { required: true, minYear: 2024, maxYear: 2034 })}
+      </div>
+      <div class="field full"><label>Estimated Cost (${escapeHtml(store.settings.currency)})</label><input name="cost" type="number" step="0.01" min="0"></div>
       <div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
     `,
     (fd) => {
@@ -711,8 +1024,8 @@ function openStayModal(pet, showToast) {
         id: uid('stay'),
         facilityId: matched?.id || '',
         facilityName: fname,
-        checkInDate: String(fd.get('checkInDate')),
-        checkOutDate: String(fd.get('checkOutDate')),
+        checkInDate: readDateDropdown(fd, 'checkInDate', 'Check-In Date', true),
+        checkOutDate: readDateDropdown(fd, 'checkOutDate', 'Check-Out Date', true),
         cost: Number(fd.get('cost') || 0),
         notes: String(fd.get('notes') || '').trim(),
         packingList: [
@@ -745,6 +1058,7 @@ function openCareModal(pet, showToast) {
           <div class="field full"><label>Emergency Protocol</label><textarea name="emergencyNotes">${escapeHtml(cg.emergencyNotes || '')}</textarea></div>
         </div>
       </div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
       <div class="dialog-footer">
         <button type="button" class="btn" data-dialog-close>Cancel</button>
         <button type="submit" class="btn btn-primary">${icon('check')} OK · Save Care Guide</button>
@@ -754,6 +1068,7 @@ function openCareModal(pet, showToast) {
   const dlg = showDialogHTML(`Edit ${pet.name}’s Family Care Guide`, html);
   dlg.querySelector('#modal-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    clearDialogError(dlg);
     const fd = new FormData(e.currentTarget);
     try {
       await savePet({
@@ -772,7 +1087,7 @@ function openCareModal(pet, showToast) {
       closeDialog();
       showToast('Family Care Guide updated.');
     } catch (err) {
-      showToast(err.message, true);
+      showDialogError(dlg, err?.message || 'Could not save Care Guide.');
     }
   });
 }
@@ -800,6 +1115,7 @@ function openUploadDocModal(pet, showToast) {
           </div>
         </div>
       </div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
       <div class="dialog-footer">
         <button type="button" class="btn" data-dialog-close>Cancel</button>
         <button type="submit" class="btn btn-primary">${icon('check')} OK · Upload</button>
@@ -809,6 +1125,7 @@ function openUploadDocModal(pet, showToast) {
   const dlg = showDialogHTML(`Upload Scan for ${pet.name}`, html);
   dlg.querySelector('#modal-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    clearDialogError(dlg);
     const fd = new FormData(e.currentTarget);
     const file = fd.get('file');
     if (!file || !file.size) return;
@@ -817,7 +1134,7 @@ function openUploadDocModal(pet, showToast) {
       closeDialog();
       showToast(`${file.name} uploaded to vault.`);
     } catch (err) {
-      showToast(err.message, true);
+      showDialogError(dlg, err?.message || 'Could not upload file.');
     }
   });
 }
@@ -845,6 +1162,7 @@ function openHouseholdAlertsModal(householdId, showToast) {
           </div>
         </div>
       </div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
       <div class="dialog-footer">
         <button type="button" class="btn" data-dialog-close>Cancel</button>
         <button type="submit" class="btn btn-primary">${icon('check')} OK · Save Alerts</button>
@@ -854,6 +1172,7 @@ function openHouseholdAlertsModal(householdId, showToast) {
   const dlg = showDialogHTML(`Configure Alerts — ${hh.name}`, html);
   dlg.querySelector('#modal-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    clearDialogError(dlg);
     const fd = new FormData(e.currentTarget);
     const alertEmails = String(fd.get('alertEmails') || '')
       .split(',')
@@ -868,7 +1187,7 @@ function openHouseholdAlertsModal(householdId, showToast) {
       closeDialog();
       showToast('Alert configuration saved.');
     } catch (err) {
-      showToast(err.message, true);
+      showDialogError(dlg, err?.message || 'Could not save alert configuration.');
     }
   });
 }

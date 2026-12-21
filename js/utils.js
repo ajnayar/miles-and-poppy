@@ -31,36 +31,60 @@ export function uid(prefix = 'id') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export const SHORT_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
 /**
- * Return today's date as YYYY-MM-DD in local time.
+ * Return today's date as YYYY/MM/DD in local time (ISO slash storage format).
  * @param {Date} [now]
  */
 export function todayISO(now = new Date()) {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return `${y}/${m}/${d}`;
 }
 
 /**
- * Parse a YYYY-MM-DD string into a local-midnight Date object (avoids UTC drift).
+ * Normalize any valid YYYY-MM-DD or YYYY/MM/DD string into stored ISO YYYY/MM/DD.
+ * Returns '' if empty or invalid.
+ * @param {string | undefined | null} raw
+ */
+export function normalizeStorageDate(raw) {
+  const dt = parseISODate(raw);
+  if (!dt) return '';
+  return todayISO(dt);
+}
+
+/**
+ * Parse a YYYY-MM-DD or YYYY/MM/DD string into a local-midnight Date object (avoids UTC drift).
  * @param {string | undefined | null} iso
  * @returns {Date | null}
  */
 export function parseISODate(iso) {
   if (!iso || typeof iso !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
+  const match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(iso.trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]) - 1;
   const day = Number(match[3]);
+  if (month < 0 || month > 11 || day < 1 || day > 31) return null;
   const dt = new Date(year, month, day);
-  if (Number.isNaN(dt.getTime())) return null;
+  if (
+    Number.isNaN(dt.getTime()) ||
+    dt.getFullYear() !== year ||
+    dt.getMonth() !== month ||
+    dt.getDate() !== day
+  ) {
+    return null;
+  }
   return dt;
 }
 
 /**
- * Whole days between two YYYY-MM-DD dates (target - base).
+ * Whole days between two ISO dates (target - base).
  * Positive = future, 0 = today, negative = overdue.
  * @param {string} targetISO
  * @param {string} [baseISO]
@@ -75,7 +99,7 @@ export function daysUntil(targetISO, baseISO = todayISO()) {
 }
 
 /**
- * Add days to an ISO date string and return YYYY-MM-DD.
+ * Add days to an ISO date string and return YYYY/MM/DD.
  * @param {string} iso
  * @param {number} days
  */
@@ -87,19 +111,22 @@ export function addDaysISO(iso, days) {
 }
 
 /**
- * Format a YYYY-MM-DD date according to user preference.
+ * Format an ISO date string according to user preference.
+ * Default is unambiguous dd/mmm/yyyy (e.g., 21/Dec/2026).
  * @param {string | undefined | null} iso
- * @param {'US' | 'EU' | 'ISO'} [format]
+ * @param {'DMY_MMM' | 'US' | 'EU' | 'ISO'} [format]
  */
-export function formatDate(iso, format = 'US') {
+export function formatDate(iso, format = 'DMY_MMM') {
   const dt = parseISODate(iso);
   if (!dt) return '—';
   const y = dt.getFullYear();
   const m = String(dt.getMonth() + 1).padStart(2, '0');
   const d = String(dt.getDate()).padStart(2, '0');
+  const mmm = SHORT_MONTHS[dt.getMonth()];
+  if (format === 'US') return `${m}/${d}/${y}`;
   if (format === 'EU') return `${d}/${m}/${y}`;
-  if (format === 'ISO') return `${y}-${m}-${d}`;
-  return `${m}/${d}/${y}`;
+  if (format === 'ISO') return `${y}/${m}/${d}`;
+  return `${d}/${mmm}/${y}`;
 }
 
 /**
@@ -188,7 +215,7 @@ export function formatCurrency(amount, currency = 'USD') {
 export function getDueStatus(dueISO, baseISO = todayISO()) {
   const days = daysUntil(dueISO, baseISO);
   if (days === null) {
-    return { code: 'none', label: 'No due date', badgeClass: 'badge-neutral', days: null };
+    return { code: 'none', label: 'Completed / N/A', badgeClass: 'badge-neutral', days: null };
   }
   if (days < 0) {
     const abs = Math.abs(days);
@@ -235,7 +262,7 @@ export function evaluateBoardingReadiness(pet, requiredVaccines = [], checkOutIS
       return {
         required: reqName,
         status: 'expired',
-        detail: `Expires ${latest.nextDueDate} (before checkout)`,
+        detail: `Expires ${formatDate(latest.nextDueDate, 'DMY_MMM')} (before checkout)`,
         record: latest,
       };
     }
@@ -250,7 +277,7 @@ export function evaluateBoardingReadiness(pet, requiredVaccines = [], checkOutIS
     return {
       required: reqName,
       status: 'pass',
-      detail: `Valid until ${latest.nextDueDate}`,
+      detail: `Valid until ${formatDate(latest.nextDueDate, 'DMY_MMM')}`,
       record: latest,
     };
   });
@@ -305,7 +332,7 @@ export function collectReminders(pets, baseISO = todayISO()) {
         householdId: pet.householdId,
         householdName: pet.householdName,
         category: 'Vaccination',
-        title: `${v.name} booster`,
+        title: `${v.name}${v.doseStage ? ` (${v.doseStage})` : ''} booster`,
         dueDate: v.nextDueDate,
         days: st.days,
         status: st,
@@ -362,7 +389,7 @@ export function collectReminders(pets, baseISO = todayISO()) {
           days: st.days,
           status: st,
           notes: trip.requiresTapeworm
-            ? `Tapeworm window: ${addDaysISO(trip.departureDate, -5)} to ${addDaysISO(trip.departureDate, -1)}`
+            ? `Tapeworm window: ${formatDate(addDaysISO(trip.departureDate, -5), 'DMY_MMM')} to ${formatDate(addDaysISO(trip.departureDate, -1), 'DMY_MMM')}`
             : 'Verify health certificate window',
         });
       }
@@ -382,7 +409,7 @@ export function collectReminders(pets, baseISO = todayISO()) {
           dueDate: stay.checkInDate,
           days: st.days,
           status: st,
-          notes: `Checkout ${stay.checkOutDate || ''}`,
+          notes: stay.checkOutDate ? `Checkout ${formatDate(stay.checkOutDate, 'DMY_MMM')}` : '',
         });
       }
     }
@@ -411,9 +438,10 @@ export function buildICS(events) {
   ];
 
   for (const ev of events) {
-    const dt = (ev.dueDate || '').replace(/-/g, '');
+    const norm = normalizeStorageDate(ev.dueDate);
+    const dt = norm.replace(/[-/]/g, '');
     if (!/^\d{8}$/.test(dt)) continue;
-    const nextDay = addDaysISO(ev.dueDate, 1).replace(/-/g, '');
+    const nextDay = addDaysISO(norm, 1).replace(/[-/]/g, '');
     lines.push(
       'BEGIN:VEVENT',
       `UID:${esc(ev.id)}@milesandpoppy.local`,

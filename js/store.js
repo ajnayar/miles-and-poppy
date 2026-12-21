@@ -32,7 +32,7 @@ const DRIVE_CACHE_KEY = 'pawport_drive_snapshot_v1';
 const DEFAULT_SETTINGS = {
   weightUnit: 'lbs',
   currency: 'USD',
-  dateFormat: 'US', // 'US' | 'EU' | 'ISO'
+  dateFormat: 'DMY_MMM', // 'DMY_MMM' (dd/mmm/yyyy) | 'US' | 'EU' | 'ISO'
   theme: 'auto', // 'auto' | 'light' | 'dark'
   googleClientId: '',
   rootFolderName: 'Family-Pet-Hub',
@@ -41,10 +41,17 @@ const DEFAULT_SETTINGS = {
 function loadSavedSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (!raw) return { ...DEFAULT_SETTINGS, dateFormatMigrated: true };
+    const parsed = JSON.parse(raw);
+    const merged = { ...DEFAULT_SETTINGS, ...parsed };
+    if (!parsed.dateFormatMigrated) {
+      merged.dateFormat = 'DMY_MMM';
+      merged.dateFormatMigrated = true;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+    }
+    return merged;
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, dateFormatMigrated: true };
   }
 }
 
@@ -307,6 +314,16 @@ export async function addFamilyMembers(newNames) {
 /**
  * Persist a pet creation or update (enforces household canEdit permission).
  */
+async function ensureDriveAuth() {
+  if (store.mode !== 'drive') return;
+  if (hasActiveToken()) return;
+  if (!store.settings.googleClientId) {
+    throw new Error('Google Drive session expired. Please reconnect with your Google OAuth Client ID.');
+  }
+  const profile = await signInWithGoogle(store.settings.googleClientId, 'consent');
+  store.user = profile;
+}
+
 export async function savePet(updatedPet) {
   const household = getHousehold(updatedPet.householdId);
   if (!household || !household.canEdit) {
@@ -327,6 +344,7 @@ export async function savePet(updatedPet) {
     store.syncing = true;
     notify();
     try {
+      await ensureDriveAuth();
       const driveMeta = await savePetToDrive(normalized, household);
       Object.assign(normalized, driveMeta);
     } finally {
@@ -358,6 +376,7 @@ export async function removePet(petId) {
     throw new Error('Read-only access: cannot delete this pet.');
   }
   if (store.mode === 'drive' && pet._driveFileId) {
+    await ensureDriveAuth();
     await deletePetFromDrive(pet._driveFileId);
   }
   store.pets = store.pets.filter((p) => p.id !== petId);
@@ -375,6 +394,7 @@ export async function updateHouseholdSettings(householdId, updates) {
   }
   const merged = { ...hh, ...updates };
   if (store.mode === 'drive') {
+    await ensureDriveAuth();
     merged.metaFileId = await saveHouseholdMetaToDrive(merged);
   }
   store.households = store.households.map((h) => (h.id === householdId ? merged : h));
@@ -393,6 +413,7 @@ export async function addPetDocument(pet, file, category = 'Other') {
   let driveFileId = null;
 
   if (store.mode === 'drive') {
+    await ensureDriveAuth();
     const hh = getHousehold(pet.householdId);
     const uploaded = await uploadDocumentToDrive(file, hh);
     driveFileId = uploaded.id;
@@ -404,7 +425,7 @@ export async function addPetDocument(pet, file, category = 'Other') {
     category,
     mimeType: file.type || 'application/octet-stream',
     size: file.size,
-    uploadedAt: new Date().toISOString().slice(0, 10),
+    uploadedAt: new Date().toISOString().slice(0, 10).replace(/-/g, '/'),
     driveFileId,
   };
 

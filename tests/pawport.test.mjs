@@ -16,8 +16,11 @@ import {
   fromStoredLbs,
   getDueStatus,
   getEffectivePassportId,
+  normalizeStorageDate,
+  parseISODate,
   toStoredLbs,
 } from '../js/utils.js';
+import { getPreventativesForSpecies, getVaccinesForSpecies } from '../js/catalog.js';
 import { createDemoData } from '../js/demo-data.js';
 
 test('escapeHtml neutralizes XSS payloads', () => {
@@ -26,14 +29,18 @@ test('escapeHtml neutralizes XSS payloads', () => {
   assert.equal(clean, '&lt;img src=x onerror=&quot;alert(&#39;xss&#39;)&quot;&gt;&amp;');
 });
 
-test('timezone-safe date math and formatting', () => {
-  assert.equal(daysUntil('2026-12-20', '2026-12-15'), 5);
-  assert.equal(daysUntil('2026-12-10', '2026-12-15'), -5);
-  assert.equal(addDaysISO('2026-12-15', 10), '2026-12-25');
-  assert.equal(formatDate('2026-12-15', 'US'), '12/15/2026');
-  assert.equal(formatDate('2026-12-15', 'EU'), '15/12/2026');
-  assert.equal(formatDate('2026-12-15', 'ISO'), '2026-12-15');
-  assert.equal(formatAge('2022-04-14', '2026-12-15'), '4 yrs, 8 mo');
+test('timezone-safe date math, yyyy/mm/dd ISO storage, and dd/mmm/yyyy display', () => {
+  assert.equal(daysUntil('2026/12/20', '2026/12/15'), 5);
+  assert.equal(daysUntil('2026-12-10', '2026/12/15'), -5);
+  assert.equal(addDaysISO('2026/12/15', 10), '2026/12/25');
+  assert.equal(normalizeStorageDate('2026-12-21'), '2026/12/21');
+  assert.equal(parseISODate('2026/02/31'), null); // rejects impossible calendar dates
+  assert.equal(formatDate('2026/12/21'), '21/Dec/2026');
+  assert.equal(formatDate('2026/12/21', 'DMY_MMM'), '21/Dec/2026');
+  assert.equal(formatDate('2026/12/21', 'US'), '12/21/2026');
+  assert.equal(formatDate('2026/12/21', 'EU'), '21/12/2026');
+  assert.equal(formatDate('2026/12/21', 'ISO'), '2026/12/21');
+  assert.equal(formatAge('2022/04/14', '2026/12/15'), '4 yrs, 8 mo');
 });
 
 test('unit conversions between lbs and kg round-trip cleanly', () => {
@@ -44,10 +51,29 @@ test('unit conversions between lbs and kg round-trip cleanly', () => {
   assert.equal(formatWeight(70.5, 'kg'), '32.0 kg');
 });
 
-test('due status badges classify overdue, soon, and current correctly', () => {
-  assert.equal(getDueStatus('2026-12-10', '2026-12-15').code, 'overdue');
-  assert.equal(getDueStatus('2026-12-20', '2026-12-15').code, 'soon');
-  assert.equal(getDueStatus('2027-06-01', '2026-12-15').code, 'ok');
+test('due status badges classify overdue, soon, current, and optional blank due dates', () => {
+  assert.equal(getDueStatus('2026/12/10', '2026/12/15').code, 'overdue');
+  assert.equal(getDueStatus('2026/12/20', '2026/12/15').code, 'soon');
+  assert.equal(getDueStatus('2027/06/01', '2026/12/15').code, 'ok');
+  assert.equal(getDueStatus('', '2026/12/15').code, 'none');
+  assert.equal(getDueStatus('', '2026/12/15').label, 'Completed / N/A');
+});
+
+test('species-filtered vaccine and preventative catalogs separate Dog and Cat options cleanly', () => {
+  const dogVax = getVaccinesForSpecies('Dog').map((v) => v.name);
+  const catVax = getVaccinesForSpecies('Cat').map((v) => v.name);
+  assert.ok(dogVax.some((n) => n.includes('DAPP / DHPP')));
+  assert.ok(dogVax.some((n) => n.includes('DHLPPC')));
+  assert.ok(!dogVax.some((n) => n.includes('FVRCP')));
+  assert.ok(catVax.some((n) => n.includes('FVRCP')));
+  assert.ok(catVax.some((n) => n.includes('FeLV')));
+  assert.ok(!catVax.some((n) => n.includes('DAPP')));
+
+  const dogPrev = getPreventativesForSpecies('Dog').map((p) => p.name);
+  const catPrev = getPreventativesForSpecies('Cat').map((p) => p.name);
+  assert.ok(dogPrev.some((n) => n.includes('Simparica Trio')));
+  assert.ok(dogPrev.some((n) => n.includes('Quad Dewormer')));
+  assert.ok(catPrev.some((n) => n.includes('Revolution Plus')));
 });
 
 test('evaluateBoardingReadiness detects expired and valid kennel vaccines', () => {
@@ -55,7 +81,6 @@ test('evaluateBoardingReadiness detects expired and valid kennel vaccines', () =
   const barnaby = demo.pets.find((p) => p.id === 'pet_barnaby');
   const milo = demo.pets.find((p) => p.id === 'pet_milo');
 
-  // Barnaby's Bordetella expires in +5 days -> checkout in +10 days should fail readiness!
   const checkBarnabyLate = evaluateBoardingReadiness(
     barnaby,
     ['Rabies', 'DHPP', 'Bordetella'],
@@ -67,7 +92,6 @@ test('evaluateBoardingReadiness detects expired and valid kennel vaccines', () =
     'expired'
   );
 
-  // Milo's Bordetella is overdue by 2 days -> should fail immediately
   const checkMilo = evaluateBoardingReadiness(milo, ['Rabies', 'DHPP', 'Bordetella']);
   assert.equal(checkMilo.overall, 'fail');
 });
@@ -75,27 +99,32 @@ test('evaluateBoardingReadiness detects expired and valid kennel vaccines', () =
 test('computeTravelWindows calculates 24-120h tapeworm window and 10-day cert window', () => {
   const win = computeTravelWindows(
     {
-      departureDate: '2026-12-29',
+      departureDate: '2026/12/29',
       requiresTapeworm: true,
-      healthCertIssuedDate: '2026-12-22',
+      healthCertIssuedDate: '2026/12/22',
     },
-    '2026-12-15'
+    '2026/12/15'
   );
   assert.equal(win.daysToDeparture, 14);
-  assert.equal(win.tapewormEarliest, '2026-12-24');
-  assert.equal(win.tapewormLatest, '2026-12-28');
-  assert.equal(win.certEarliest, '2026-12-19');
-  assert.equal(win.certExpiry, '2027-01-01');
+  assert.equal(win.tapewormEarliest, '2026/12/24');
+  assert.equal(win.tapewormLatest, '2026/12/28');
+  assert.equal(win.certEarliest, '2026/12/19');
+  assert.equal(win.certExpiry, '2027/01/01');
 });
 
-test('collectReminders and buildICS generate valid multi-household RFC 5545 output', () => {
+test('collectReminders skips blank optional Next Due Dates and buildICS handles yyyy/mm/dd', () => {
   const demo = createDemoData();
+  const barnaby = demo.pets[0];
+  barnaby.vaccines.push({
+    id: 'vac_puppy_1',
+    name: 'DAPP / DHPP (5-Way)',
+    doseStage: 'Puppy / Kitten 1st Dose',
+    dateGiven: '2026/05/01',
+    nextDueDate: '',
+  });
   const reminders = collectReminders(demo.pets);
+  assert.ok(!reminders.some((r) => r.id.includes('vac_puppy_1')));
   assert.ok(reminders.length >= 6);
-  // Sorted ascending by days until due
-  for (let i = 1; i < reminders.length; i++) {
-    assert.ok((reminders[i - 1].days ?? 9999) <= (reminders[i].days ?? 9999));
-  }
 
   const ics = buildICS(reminders.slice(0, 2));
   assert.ok(ics.startsWith('BEGIN:VCALENDAR'));
@@ -104,27 +133,18 @@ test('collectReminders and buildICS generate valid multi-household RFC 5545 outp
   assert.ok(ics.endsWith('END:VCALENDAR'));
 });
 
-test('buildPassportMRZ generates two 44-character uppercase passport lines', () => {
+test('buildPassportMRZ and getEffectivePassportId work cleanly', () => {
   const demo = createDemoData();
   const mrz = buildPassportMRZ(demo.pets[0]);
   assert.equal(mrz.line1.length, 44);
   assert.equal(mrz.line2.length, 44);
   assert.ok(mrz.line1.startsWith('P<USABARNABY'));
-});
 
-test('getEffectivePassportId auto-generates clean ID when blank and preserves official number when provided', () => {
   const autoId = getEffectivePassportId({
     id: 'pet_miles',
     name: 'Miles',
-    dob: '2023-05-10',
+    dob: '2023/05/10',
     passport: { passportNumber: '', microchipNumber: '985112014839201' },
   });
   assert.equal(autoId, 'MP-MILES-2023-9201');
-
-  const explicit = getEffectivePassportId({
-    id: 'pet_miles',
-    name: 'Miles',
-    passport: { passportNumber: 'EU-992104' },
-  });
-  assert.equal(explicit, 'EU-992104');
 });

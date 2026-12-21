@@ -263,7 +263,7 @@ function readJsonInFolder_(folder, fileName) {
 
 function parseISO_(iso) {
   if (!iso || typeof iso !== 'string') return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
+  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(iso.trim());
   if (!m) return null;
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
@@ -272,7 +272,7 @@ function formatISO_(dt) {
   const y = dt.getFullYear();
   const m = String(dt.getMonth() + 1).padStart(2, '0');
   const d = String(dt.getDate()).padStart(2, '0');
-  return y + '-' + m + '-' + d;
+  return y + '/' + m + '/' + d;
 }
 
 function stripTime_(dt) {
