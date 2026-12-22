@@ -728,19 +728,38 @@ function attachGlobalListeners() {
         return;
       }
 
-      if (action === 'install-pwa') {
-        if (!deferredInstallPrompt) {
-          showToast('Use your browser menu → Add to Home Screen to install.');
+      if (action === 'install-pwa' || action === 'install-pwa-guide') {
+        const requestedPlatform = btn.dataset.platform || null;
+        if (deferredInstallPrompt && (!requestedPlatform || requestedPlatform === 'android')) {
+          deferredInstallPrompt.prompt();
+          const choice = await deferredInstallPrompt.userChoice;
+          if (choice?.outcome === 'accepted') {
+            deferredInstallPrompt = null;
+            store.installPromptReady = false;
+            notify();
+            showToast('Miles & Poppy installed!');
+          }
           return;
         }
-        deferredInstallPrompt.prompt();
-        const choice = await deferredInstallPrompt.userChoice;
-        if (choice?.outcome === 'accepted') {
-          deferredInstallPrompt = null;
-          store.installPromptReady = false;
-          notify();
-          showToast('Miles & Poppy installed!');
-        }
+        openModal(
+          'install-pwa-guide',
+          {
+            platform: requestedPlatform,
+            canPrompt: Boolean(deferredInstallPrompt),
+            onTriggerNativeInstall: async () => {
+              if (!deferredInstallPrompt) return;
+              deferredInstallPrompt.prompt();
+              const ch = await deferredInstallPrompt.userChoice;
+              if (ch?.outcome === 'accepted') {
+                deferredInstallPrompt = null;
+                store.installPromptReady = false;
+                notify();
+                showToast('Miles & Poppy installed!');
+              }
+            },
+          },
+          showToast
+        );
         return;
       }
 

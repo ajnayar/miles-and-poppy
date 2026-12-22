@@ -173,6 +173,9 @@ export function openModal(modalType, opts = {}, showToast = () => {}) {
   if (modalType === 'household-alerts') {
     return openHouseholdAlertsModal(opts.householdId, showToast);
   }
+  if (modalType === 'install-pwa-guide') {
+    return openInstallPWAModal(opts, showToast);
+  }
   if (!pet) {
     showToast('Select a pet first.', true);
     return;
@@ -1363,5 +1366,121 @@ function openDaycarePackModal(pet, showToast) {
     } catch (err) {
       showDialogError(dlg, err?.message || 'Could not save daycare pack counter.');
     }
+  });
+}
+
+function openInstallPWAModal(opts = {}, showToast = () => {}) {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const detectedIOS =
+    /iphone|ipad|ipod/i.test(ua) ||
+    (typeof navigator !== 'undefined' &&
+      navigator.platform === 'MacIntel' &&
+      navigator.maxTouchPoints > 1);
+  let tab = opts.platform || (detectedIOS ? 'ios' : 'android');
+  const shareUrl =
+    typeof window !== 'undefined' && /^https?:$/i.test(window.location?.protocol)
+      ? window.location.href.split('#')[0]
+      : 'https://ajnayar.github.io/miles-and-poppy/';
+
+  const renderPanel = (activeTab) => {
+    if (activeTab === 'ios') {
+      return `
+        <div class="record-list">
+          <div class="record-row">
+            <div class="record-row-main">
+              <strong>1. Open in Apple Safari</strong>
+              <span class="field-hint">On iPhone or iPad, iOS only installs home-screen web apps from Safari. Copy the link below if you opened this inside another app.</span>
+            </div>
+          </div>
+          <div class="record-row">
+            <div class="record-row-main">
+              <strong>2. Tap the Safari Share Button (□↑)</strong>
+              <span class="field-hint">Found at the bottom bar on iPhone or top-right toolbar on iPad.</span>
+            </div>
+          </div>
+          <div class="record-row">
+            <div class="record-row-main">
+              <strong>3. Choose “Add to Home Screen” → “Add”</strong>
+              <span class="field-hint">Scroll down in the Share sheet, tap <strong>Add to Home Screen</strong>, and confirm. Miles &amp; Poppy will appear alongside your other apps with offline access.</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="record-list">
+        <div class="record-row">
+          <div class="record-row-main">
+            <strong>1. Tap “Install App Now” or Browser Menu (⋮)</strong>
+            <span class="field-hint">In Chrome, Edge, or Samsung Internet, tap the native prompt button below if shown, or open the browser’s top-right <strong>⋮</strong> menu.</span>
+          </div>
+        </div>
+        <div class="record-row">
+          <div class="record-row-main">
+            <strong>2. Tap “Install app” or “Add to Home screen”</strong>
+            <span class="field-hint">Confirm <strong>Install</strong> when Android asks to install Miles &amp; Poppy.</span>
+          </div>
+        </div>
+        <div class="record-row">
+          <div class="record-row-main">
+            <strong>3. Launch Offline Anytime</strong>
+            <span class="field-hint">Opens full-screen cleanly without browser bars and keeps passport &amp; care sheets cached offline.</span>
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
+  const html = `
+    <div class="dialog-body">
+      <div class="subtabs" role="tablist" aria-label="Choose mobile platform" style="margin-bottom:14px;">
+        <button type="button" class="subtab-btn" role="tab" data-install-tab="ios" aria-selected="${tab === 'ios'}">
+          iOS (iPhone / iPad)
+        </button>
+        <button type="button" class="subtab-btn" role="tab" data-install-tab="android" aria-selected="${tab === 'android'}">
+          Android (Chrome / Edge)
+        </button>
+      </div>
+      <div id="install-guide-panel">${renderPanel(tab)}</div>
+      <div style="margin-top:14px;">
+        <label for="modal-install-url" class="p-label">Direct App Link</label>
+        <input id="modal-install-url" class="share-url-input" type="text" readonly value="${escapeHtml(shareUrl)}">
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn" id="modal-copy-install-url">${icon('copy')} Copy Link</button>
+      ${
+        opts.canPrompt
+          ? `<button type="button" class="btn btn-sage" id="modal-trigger-android-install">${icon('download')} Install App Now</button>`
+          : ''
+      }
+      <button type="button" class="btn btn-primary" data-dialog-close>Done</button>
+    </div>
+  `;
+
+  const dlg = showDialogHTML('Install Miles & Poppy PWA (iOS & Android)', html);
+  const panel = dlg.querySelector('#install-guide-panel');
+  dlg.querySelectorAll('[data-install-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      tab = btn.dataset.installTab;
+      dlg.querySelectorAll('[data-install-tab]').forEach((b) =>
+        b.setAttribute('aria-selected', String(b.dataset.installTab === tab))
+      );
+      if (panel) panel.innerHTML = renderPanel(tab);
+    });
+  });
+
+  dlg.querySelector('#modal-copy-install-url')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+    } catch {
+      // ignore
+    }
+    showToast('App link copied to clipboard!');
+  });
+
+  dlg.querySelector('#modal-trigger-android-install')?.addEventListener('click', () => {
+    closeDialog();
+    if (typeof opts.onTriggerNativeInstall === 'function') opts.onTriggerNativeInstall();
   });
 }

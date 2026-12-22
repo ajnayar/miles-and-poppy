@@ -176,8 +176,14 @@ export function renderSettingsView(store) {
         <div class="card-header">
           <div>
             <h2>Install PWA &amp; Family Share QR Code</h2>
-            <p class="card-subtitle">Scan with a phone camera or share the link to install Miles &amp; Poppy on family devices.</p>
+            <p class="card-subtitle">Scan with a phone camera, share the link, or install directly on iOS &amp; Android.</p>
           </div>
+          ${
+            typeof window !== 'undefined' &&
+            (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator?.standalone === true)
+              ? '<span class="badge badge-ok">Installed PWA</span>'
+              : '<span class="badge badge-gold">iOS &amp; Android</span>'
+          }
         </div>
         <div class="qr-install-layout">
           <div class="qr-box" id="qr-install-frame">${qrSvg}</div>
@@ -185,23 +191,27 @@ export function renderSettingsView(store) {
             <label for="share-app-url" class="p-label">App Install &amp; Share Link</label>
             <input id="share-app-url" class="share-url-input" type="text" readonly value="${escapeHtml(shareUrl)}" aria-label="Shareable PWA app link">
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" data-action="install-pwa">
+                ${icon('download')} Install PWA
+              </button>
+              <button type="button" class="btn btn-sm" data-action="install-pwa-guide" data-platform="ios">
+                iOS Steps
+              </button>
+              <button type="button" class="btn btn-sm" data-action="install-pwa-guide" data-platform="android">
+                Android Steps
+              </button>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="btn btn-sm" data-action="copy-app-link">
                 ${icon('copy')} Copy Link
               </button>
-              <button type="button" class="btn btn-sm btn-primary" data-action="share-app-link">
+              <button type="button" class="btn btn-sm btn-sage" data-action="share-app-link">
                 ${icon('share')} Share App
               </button>
-              ${
-                store.installPromptReady
-                  ? `<button type="button" class="btn btn-sm btn-sage" data-action="install-pwa">
-                       ${icon('download')} Install App
-                     </button>`
-                  : ''
-              }
             </div>
             <p class="field-hint" style="margin:0;">
-              <strong>iPhone/iPad:</strong> Open link in Safari → tap Share → <em>Add to Home Screen</em>.
-              <strong>Android:</strong> Tap <em>Install App</em> or browser menu → <em>Add to Home screen</em>.
+              <strong>iOS Safari:</strong> Share → <em>Add to Home Screen</em> ·
+              <strong>Android Chrome:</strong> Tap <em>Install PWA</em> or ⋮ → <em>Install app</em>.
             </p>
           </div>
         </div>
