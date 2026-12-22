@@ -62,7 +62,7 @@ export function renderHealthView(store) {
         )
         .join('')}
       <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'records'}" data-action="subtab" data-group="health" data-tab="records">
-        Visits, Meds &amp; Billing
+        Visits, Meds &amp; Finance
       </button>
     </div>
 
@@ -439,7 +439,7 @@ function renderAllRecordsTab(pet, editable, settings, store) {
         <button type="button" class="chip-btn ${sec === 'vaccines' ? 'active' : ''}" data-action="records-section" data-section="vaccines">Full Vaccine Log (${pet.vaccines?.length || 0})</button>
         <button type="button" class="chip-btn ${sec === 'meds' ? 'active' : ''}" data-action="records-section" data-section="meds">Preventatives &amp; Meds</button>
         <button type="button" class="chip-btn ${sec === 'visits' ? 'active' : ''}" data-action="records-section" data-section="visits">Visits &amp; Weight (${pet.visits?.length || 0})</button>
-        <button type="button" class="chip-btn ${sec === 'expenses' ? 'active' : ''}" data-action="records-section" data-section="expenses">Expenses &amp; Insurance</button>
+        <button type="button" class="chip-btn ${sec === 'expenses' ? 'active' : ''}" data-action="records-section" data-section="expenses">Finance &amp; Insurance</button>
       </div>
 
       ${sec === 'all' || sec === 'vaccines' ? renderVaccinesSection(pet, editable, settings) : ''}
@@ -814,8 +814,8 @@ function renderExpensesTab(pet, editable, settings) {
     <section class="card">
       <div class="card-header">
         <div>
-          <h2>Vet, Boarding &amp; Insurance Ledger</h2>
-          <p class="card-subtitle">Track bills, policy claims, and reimbursements for ${escapeHtml(pet.name)}.</p>
+          <h2>Finance Ledger (Vet, Daycare, Boarding &amp; Insurance)</h2>
+          <p class="card-subtitle">Automatically accounts for Daycare &amp; Grooming pack charges, vet bills, and insurance reimbursements for ${escapeHtml(pet.name)}.</p>
         </div>
         ${
           editable
@@ -852,10 +852,11 @@ function renderExpensesTab(pet, editable, settings) {
                              : e.claimStatus === 'Denied'
                                ? 'badge-danger'
                                : 'badge-neutral';
+                       const isDaycare = e.sourceType === 'daycarePack' || String(e.category || '').toLowerCase().includes('daycare');
                        return `
                          <tr>
                            <td class="tabular">${escapeHtml(formatDate(e.date, settings.dateFormat))}</td>
-                           <td><span class="badge badge-neutral">${escapeHtml(e.category)}</span></td>
+                           <td><span class="badge ${isDaycare ? 'badge-gold' : 'badge-neutral'}">${escapeHtml(e.category)}</span></td>
                            <td><strong>${escapeHtml(e.vendor)}</strong><div class="field-hint">${escapeHtml(e.description)}</div></td>
                            <td class="tabular"><strong>${escapeHtml(formatCurrency(e.amount, settings.currency))}</strong></td>
                            <td><span class="badge ${claimBadge}">${escapeHtml(e.claimStatus || 'Not Claimed')}</span></td>

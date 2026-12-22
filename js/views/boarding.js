@@ -137,10 +137,15 @@ function renderGroomingDaycareTab(pet, editable, settings) {
                    ${icon('check')} Check In Today (+1)
                  </button>
                  <button type="button" class="btn btn-sm" data-action="open-modal" data-modal="daycare-pack-form">
-                   ${icon('edit')} Set Counter / Pack
+                   ${icon('edit')} Set Counter &amp; Pack Price
+                 </button>
+                 <button type="button" class="btn btn-sm btn-ghost" data-action="open-finance">
+                   ${icon('dollar')} View in Finance &rarr;
                  </button>
                </div>`
-            : ''
+            : `<button type="button" class="btn btn-sm btn-ghost" data-action="open-finance">
+                 ${icon('dollar')} View in Finance &rarr;
+               </button>`
         }
       </div>
 
@@ -156,14 +161,14 @@ function renderGroomingDaycareTab(pet, editable, settings) {
           <span class="metric-note">${pack.paidRemaining} paid · ${pack.bonusRemaining} free left</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">Pack Status</span>
-          <span class="metric-value" style="font-size:1.1rem;">${pack.needsRenewal ? 'Buy Next Pack' : pack.inBonusZone ? 'Free Day Left' : 'Active Pack'}</span>
-          <span class="metric-note">${pack.packPurchasedDate ? `Started ${escapeHtml(formatDateDash(pack.packPurchasedDate))}` : 'Current 10+1 cycle'}</span>
+          <span class="metric-label">Pack Price (Finance)</span>
+          <span class="metric-value tabular" id="daycare-price-metric">${pack.packPrice > 0 ? escapeHtml(formatCurrency(pack.packPrice, settings.currency)) : 'Not set'}</span>
+          <span class="metric-note">${pack.packPrice > 0 ? `${escapeHtml(formatCurrency(pack.perDayRate, settings.currency))}/day · Auto-synced` : 'Tap Set Counter & Price'}</span>
         </div>
         <div class="metric-card">
           <span class="metric-label">Packs Completed</span>
           <span class="metric-value tabular">${pack.packsCompleted}</span>
-          <span class="metric-note">Full 11-day cycles finished</span>
+          <span class="metric-note">${pack.packPurchasedDate ? `Started ${escapeHtml(formatDateDash(pack.packPurchasedDate))}` : 'Current 10+1 cycle'}</span>
         </div>
       </section>
 

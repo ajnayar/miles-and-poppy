@@ -730,6 +730,9 @@ export function normalizeDaycarePack(pack = {}) {
   const remainingDays = Math.max(0, totalDays - usedDays);
   const paidRemaining = Math.max(0, paidDays - usedDays);
   const bonusRemaining = Math.max(0, remainingDays - paidRemaining);
+  const rawPrice = Number(pack?.packPrice ?? 0);
+  const packPrice = !Number.isNaN(rawPrice) && rawPrice > 0 ? Number(rawPrice.toFixed(2)) : 0;
+  const perDayRate = packPrice > 0 ? Number((packPrice / totalDays).toFixed(2)) : 0;
 
   return {
     facilityName: String(pack?.facilityName || '').trim(),
@@ -740,11 +743,89 @@ export function normalizeDaycarePack(pack = {}) {
     remainingDays,
     paidRemaining,
     bonusRemaining,
+    packPrice,
+    perDayRate,
+    linkedExpenseId: String(pack?.linkedExpenseId || '').trim(),
     inBonusZone: bonusDays > 0 && remainingDays > 0 && remainingDays <= bonusDays,
     needsRenewal: remainingDays === 0,
     packsCompleted: Math.max(0, Number.parseInt(pack?.packsCompleted ?? 0, 10) || 0),
     packPurchasedDate: normalizeStorageDate(pack?.packPurchasedDate) || '',
     checkIns: Array.isArray(pack?.checkIns) ? pack.checkIns : [],
+  };
+}
+
+/**
+ * Automatically create, update, or remove the corresponding Finance ledger entry
+ * when a Daycare & Grooming pack billing charge amount is saved.
+ * @param {object} pet
+ * @param {object} rawPack
+ * @param {string} [baseISO]
+ */
+export function syncDaycarePackToExpenses(pet, rawPack, baseISO = todayISO()) {
+  const pack = normalizeDaycarePack(rawPack);
+  const existingExpenses = Array.isArray(pet?.expenses) ? pet.expenses : [];
+  const nextPack = {
+    facilityName: pack.facilityName,
+    paidDays: pack.paidDays,
+    bonusDays: pack.bonusDays,
+    usedDays: pack.usedDays,
+    packPrice: pack.packPrice,
+    linkedExpenseId: pack.linkedExpenseId,
+    packsCompleted: pack.packsCompleted,
+    packPurchasedDate: pack.packPurchasedDate,
+    checkIns: pack.checkIns,
+  };
+
+  if (pack.packPrice <= 0) {
+    const filtered = pack.linkedExpenseId
+      ? existingExpenses.filter((e) => e.id !== pack.linkedExpenseId)
+      : existingExpenses;
+    nextPack.linkedExpenseId = '';
+    return { daycarePack: nextPack, expenses: filtered };
+  }
+
+  const vendor = pack.facilityName || 'Daycare & Grooming';
+  const desc = `Daycare ${pack.paidDays}+${pack.bonusDays} Free Pack (${pack.totalDays} days total)`;
+  const expDate = pack.packPurchasedDate || baseISO;
+  const linkedIdx = pack.linkedExpenseId
+    ? existingExpenses.findIndex((e) => e.id === pack.linkedExpenseId)
+    : -1;
+
+  if (linkedIdx >= 0) {
+    const cur = existingExpenses[linkedIdx];
+    const updated = {
+      ...cur,
+      date: expDate,
+      category: 'Daycare & Grooming',
+      vendor,
+      description: desc,
+      amount: pack.packPrice,
+      sourceType: 'daycarePack',
+    };
+    const nextExpenses = [
+      ...existingExpenses.slice(0, linkedIdx),
+      updated,
+      ...existingExpenses.slice(linkedIdx + 1),
+    ];
+    return { daycarePack: nextPack, expenses: nextExpenses };
+  }
+
+  const expId = pack.linkedExpenseId || uid('exp_dc');
+  nextPack.linkedExpenseId = expId;
+  const created = {
+    id: expId,
+    date: expDate,
+    category: 'Daycare & Grooming',
+    vendor,
+    description: desc,
+    amount: pack.packPrice,
+    claimStatus: 'Not Claimed',
+    reimbursedAmount: 0,
+    sourceType: 'daycarePack',
+  };
+  return {
+    daycarePack: nextPack,
+    expenses: [...existingExpenses, created],
   };
 }
 

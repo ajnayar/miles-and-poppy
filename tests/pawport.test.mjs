@@ -24,6 +24,7 @@ import {
   normalizeDaycarePack,
   normalizeStorageDate,
   parseISODate,
+  syncDaycarePackToExpenses,
   toStoredLbs,
 } from '../js/utils.js';
 import { getPreventativesForSpecies, getVaccinesForSpecies } from '../js/catalog.js';
@@ -314,6 +315,42 @@ test('TOUR_STEPS covers all primary views and app features', () => {
     assert.ok(views.has(v), `Expected Spotlight Tour to cover view "${v}"`);
   }
 });
+
+test('syncDaycarePackToExpenses automatically creates, updates, and preserves Finance ledger entries', () => {
+  const pet = { id: 'p1', expenses: [{ id: 'exp_existing', category: 'Veterinary', amount: 120 }] };
+
+  // 1. Entering a pack price creates a linked Finance bill
+  const first = syncDaycarePackToExpenses(
+    pet,
+    { facilityName: 'Paws & Suds', paidDays: 10, bonusDays: 1, usedDays: 2, packPrice: 440, packPurchasedDate: '2026/12/01' },
+    '2026/12/21'
+  );
+  assert.equal(first.expenses.length, 2);
+  assert.ok(first.daycarePack.linkedExpenseId);
+  const createdBill = first.expenses.find((e) => e.id === first.daycarePack.linkedExpenseId);
+  assert.equal(createdBill.amount, 440);
+  assert.equal(createdBill.category, 'Daycare & Grooming');
+  assert.equal(normalizeDaycarePack(first.daycarePack).perDayRate, 40);
+
+  // 2. Updating the pack price updates the same linked bill without duplicates
+  const updated = syncDaycarePackToExpenses(
+    { ...pet, expenses: first.expenses },
+    { ...first.daycarePack, packPrice: 495 },
+    '2026/12/21'
+  );
+  assert.equal(updated.expenses.length, 2);
+  const updatedBill = updated.expenses.find((e) => e.id === updated.daycarePack.linkedExpenseId);
+  assert.equal(updatedBill.amount, 495);
+
+  // 3. Starting a new pack with linkedExpenseId cleared creates a second bill while preserving history
+  const renewed = syncDaycarePackToExpenses(
+    { ...pet, expenses: updated.expenses },
+    { ...updated.daycarePack, usedDays: 0, linkedExpenseId: '', packPurchasedDate: '2026/12/21' },
+    '2026/12/21'
+  );
+  assert.equal(renewed.expenses.length, 3);
+});
+
 
 
 

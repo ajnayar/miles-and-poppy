@@ -363,6 +363,17 @@ export function createDemoData() {
           claimStatus: 'Pending',
           reimbursedAmount: 0,
         },
+        {
+          id: 'exp_dc_1',
+          date: addDaysISO(today, -18),
+          category: 'Daycare & Grooming',
+          vendor: 'Paws & Suds Grooming Studio',
+          description: 'Daycare 10+1 Free Pack (11 days total)',
+          amount: 440.0,
+          claimStatus: 'Not Claimed',
+          reimbursedAmount: 0,
+          sourceType: 'daycarePack',
+        },
       ],
       boardingFacilities: [
         {
@@ -408,6 +419,8 @@ export function createDemoData() {
         paidDays: 10,
         bonusDays: 1,
         usedDays: 3,
+        packPrice: 440.0,
+        linkedExpenseId: 'exp_dc_1',
         packsCompleted: 1,
         packPurchasedDate: addDaysISO(today, -18),
         checkIns: [

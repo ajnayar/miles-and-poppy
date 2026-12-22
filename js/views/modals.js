@@ -29,6 +29,7 @@ import {
   normalizeDaycarePack,
   parseISODate,
   SHORT_MONTHS,
+  syncDaycarePackToExpenses,
   toStoredLbs,
   todayISO,
   uid,
@@ -890,7 +891,7 @@ function openExpenseModal(pet, showToast) {
         <label>Date * (DD / MMM / YYYY)</label>
         ${renderDateDropdown('date', todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
       </div>
-      <div class="field"><label>Category</label><select name="category"><option>Veterinary</option><option>Boarding</option><option>Medications</option><option>Travel &amp; Passport</option><option>Grooming</option><option>Insurance Premium</option></select></div>
+      <div class="field"><label>Category</label><select name="category"><option>Veterinary</option><option>Daycare &amp; Grooming</option><option>Boarding</option><option>Medications</option><option>Travel &amp; Passport</option><option>Grooming</option><option>Insurance Premium</option></select></div>
       <div class="field"><label>Total Amount (${escapeHtml(store.settings.currency)}) *</label><input name="amount" type="number" step="0.01" min="0" required></div>
       <div class="field full"><label>Vendor / Clinic *</label><input name="vendor" required></div>
       <div class="field full"><label>Description *</label><input name="description" required></div>
@@ -1317,10 +1318,15 @@ function openDaycarePackModal(pet, showToast) {
             <span class="field-hint">Set the exact number of days already used out of the total pack.</span>
           </div>
           <div class="field">
+            <label for="dc-price">Billing Charge / Pack Price (${escapeHtml(store.settings.currency)})</label>
+            <input id="dc-price" name="packPrice" type="number" step="0.01" min="0" value="${pack.packPrice > 0 ? pack.packPrice : ''}" placeholder="e.g., 440.00">
+            <span class="field-hint">Automatically accounted in the <strong>Finance</strong> ledger.</span>
+          </div>
+          <div class="field">
             <label for="dc-packs">Completed Packs History</label>
             <input id="dc-packs" name="packsCompleted" type="number" min="0" value="${pack.packsCompleted}">
           </div>
-          <div class="field full">
+          <div class="field">
             <label>Pack Purchased / Started Date (DD / MMM / YYYY)</label>
             ${renderDateDropdown('packPurchasedDate', pack.packPurchasedDate || todayISO(), { required: false, minYear: 2022, maxYear: 2034 })}
           </div>
@@ -1329,7 +1335,7 @@ function openDaycarePackModal(pet, showToast) {
       <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
       <div class="dialog-footer">
         <button type="button" class="btn" data-dialog-close>Cancel</button>
-        <button type="submit" class="btn btn-primary">${icon('check')} OK · Save Counter</button>
+        <button type="submit" class="btn btn-primary">${icon('check')} OK · Save Counter &amp; Billing</button>
       </div>
     </form>
   `;
@@ -1347,22 +1353,35 @@ function openDaycarePackModal(pet, showToast) {
       showDialogError(dlg, `Logged days must be between 0 and ${totalDays} (${paidDays} + ${bonusDays} free).`);
       return;
     }
+    const rawPrice = Number(fd.get('packPrice') || 0);
+    if (Number.isNaN(rawPrice) || rawPrice < 0) {
+      showDialogError(dlg, 'Pack billing price must be 0 or greater.');
+      return;
+    }
     try {
       const purchased = readDateDropdown(fd, 'packPurchasedDate', 'Pack Purchased Date', false);
+      const { daycarePack, expenses } = syncDaycarePackToExpenses(pet, {
+        facilityName: String(fd.get('facilityName') || '').trim(),
+        paidDays,
+        bonusDays,
+        usedDays: rawUsed,
+        packPrice: rawPrice,
+        linkedExpenseId: pack.linkedExpenseId,
+        packsCompleted: Math.max(0, Number.parseInt(fd.get('packsCompleted'), 10) || 0),
+        packPurchasedDate: purchased,
+        checkIns: pack.checkIns,
+      });
       await savePet({
         ...pet,
-        daycarePack: {
-          facilityName: String(fd.get('facilityName') || '').trim(),
-          paidDays,
-          bonusDays,
-          usedDays: rawUsed,
-          packsCompleted: Math.max(0, Number.parseInt(fd.get('packsCompleted'), 10) || 0),
-          packPurchasedDate: purchased,
-          checkIns: pack.checkIns,
-        },
+        daycarePack,
+        expenses,
       });
       closeDialog();
-      showToast(`Daycare counter saved: ${rawUsed}/${totalDays} used (${totalDays - rawUsed} left).`);
+      showToast(
+        daycarePack.packPrice > 0
+          ? `Saved ${rawUsed}/${totalDays} pack & synced billing charge to Finance.`
+          : `Daycare counter saved: ${rawUsed}/${totalDays} used (${totalDays - rawUsed} left).`
+      );
     } catch (err) {
       showDialogError(dlg, err?.message || 'Could not save daycare pack counter.');
     }

@@ -30,6 +30,7 @@ import {
   collectReminders,
   escapeHtml,
   normalizeDaycarePack,
+  syncDaycarePackToExpenses,
   todayISO,
   uid,
 } from './utils.js';
@@ -456,6 +457,8 @@ function attachGlobalListeners() {
           paidDays: pack.paidDays,
           bonusDays: pack.bonusDays,
           usedDays: nextUsed,
+          packPrice: pack.packPrice,
+          linkedExpenseId: pack.linkedExpenseId,
           packsCompleted: pack.packsCompleted,
           packPurchasedDate: pack.packPurchasedDate || todayISO(),
           checkIns: [entry, ...pack.checkIns],
@@ -504,6 +507,8 @@ function attachGlobalListeners() {
             paidDays: pack.paidDays,
             bonusDays: pack.bonusDays,
             usedDays: nextUsed,
+            packPrice: pack.packPrice,
+            linkedExpenseId: pack.linkedExpenseId,
             packsCompleted: pack.packsCompleted,
             packPurchasedDate: pack.packPurchasedDate,
             checkIns: nextCheckIns,
@@ -557,6 +562,8 @@ function attachGlobalListeners() {
             paidDays: pack.paidDays,
             bonusDays: pack.bonusDays,
             usedDays: nextUsed,
+            packPrice: pack.packPrice,
+            linkedExpenseId: pack.linkedExpenseId,
             packsCompleted: pack.packsCompleted,
             packPurchasedDate: pack.packPurchasedDate || todayISO(),
             checkIns: nextCheckIns,
@@ -590,6 +597,8 @@ function attachGlobalListeners() {
             paidDays: pack.paidDays,
             bonusDays: pack.bonusDays,
             usedDays: nextUsed,
+            packPrice: pack.packPrice,
+            linkedExpenseId: pack.linkedExpenseId,
             packsCompleted: pack.packsCompleted,
             packPurchasedDate: pack.packPurchasedDate,
             checkIns: nextCheckIns,
@@ -614,19 +623,36 @@ function attachGlobalListeners() {
           return;
         }
         const completed = pack.packsCompleted + (pack.usedDays > 0 ? 1 : 0);
+        const { daycarePack, expenses } = syncDaycarePackToExpenses(pet, {
+          facilityName: pack.facilityName,
+          paidDays: pack.paidDays,
+          bonusDays: pack.bonusDays,
+          usedDays: 0,
+          packPrice: pack.packPrice,
+          linkedExpenseId: '',
+          packsCompleted: completed,
+          packPurchasedDate: todayISO(),
+          checkIns: [],
+        });
         await savePet({
           ...pet,
-          daycarePack: {
-            facilityName: pack.facilityName,
-            paidDays: pack.paidDays,
-            bonusDays: pack.bonusDays,
-            usedDays: 0,
-            packsCompleted: completed,
-            packPurchasedDate: todayISO(),
-            checkIns: [],
-          },
+          daycarePack,
+          expenses,
         });
-        showToast(`New ${pack.paidDays}+${pack.bonusDays} daycare pack ready (${pack.totalDays} days left)!`);
+        showToast(
+          pack.packPrice > 0
+            ? `New ${pack.paidDays}+${pack.bonusDays} pack ready & billing charge recorded in Finance!`
+            : `New ${pack.paidDays}+${pack.bonusDays} daycare pack ready (${pack.totalDays} days left)!`
+        );
+        return;
+      }
+
+      if (action === 'open-finance') {
+        store.activeView = 'health';
+        store.healthSubTab = 'records';
+        store.recordsSection = 'expenses';
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        notify();
         return;
       }
 
