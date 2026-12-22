@@ -299,7 +299,7 @@ export async function connectGoogleDrive(clientIdInput, rootFolderInput) {
   store.lastSyncError = null;
   notify();
   try {
-    const profile = await signInWithGoogle(clientId, 'consent');
+    const profile = await refreshOrSignInWithGoogle(clientId, { forceConsent: false });
     store.user = profile;
     store.mode = 'drive';
     await syncFromGoogleDrive();
@@ -319,7 +319,10 @@ export async function syncFromGoogleDrive(forceConsent = false) {
   notify();
   try {
     if (forceConsent || !hasActiveToken()) {
-      const profile = await signInWithGoogle(store.settings.googleClientId, 'consent');
+      const profile = await refreshOrSignInWithGoogle(store.settings.googleClientId, {
+        forceConsent,
+        loginHint: store.user?.email || '',
+      });
       store.user = profile;
     }
     const res = await loadFamilyHubFromDrive(store.settings.rootFolderName || 'Family-Pet-Hub');
@@ -381,7 +384,10 @@ async function ensureDriveAuth() {
   if (!store.settings.googleClientId) {
     throw new Error('Google Drive session expired. Please reconnect with your Google OAuth Client ID.');
   }
-  const profile = await signInWithGoogle(store.settings.googleClientId, 'consent');
+  const profile = await refreshOrSignInWithGoogle(store.settings.googleClientId, {
+    forceConsent: false,
+    loginHint: store.user?.email || '',
+  });
   store.user = profile;
 }
 
