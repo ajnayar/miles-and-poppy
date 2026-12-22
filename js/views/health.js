@@ -872,7 +872,7 @@ function renderExpensesTab(pet, editable, settings) {
                      <th>Amount</th>
                      <th>Claim Status</th>
                      <th>Reimbursed</th>
-                     ${editable ? '<th></th>' : ''}
+                     ${editable ? '<th style="text-align:right;">Actions</th>' : ''}
                    </tr>
                  </thead>
                  <tbody>
@@ -898,9 +898,9 @@ function renderExpensesTab(pet, editable, settings) {
                            ${
                              editable
                                ? `<td>
-                                    <div style="display:flex;gap:0.25rem;justify-content:flex-end;align-items:center;">
+                                    <div style="display:flex;gap:0.25rem;justify-content:flex-end;align-items:center;white-space:nowrap;">
                                       <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="expense-form" data-id="${escapeHtml(e.id)}" aria-label="Edit expense" title="Edit">
-                                        ${icon('edit')}
+                                        ${icon('edit')} Edit
                                       </button>
                                       <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="expense-repeat-form" data-id="${escapeHtml(e.id)}" title="Repeat Monthly">
                                         ${icon('calendar')} Repeat

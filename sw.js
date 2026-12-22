@@ -5,7 +5,7 @@
    Sign Out & Wipe Cache clears everything deterministically).
    ========================================================================== */
 
-const SHELL_CACHE = 'miles-poppy-shell-v14';
+const SHELL_CACHE = 'miles-poppy-shell-v15';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -42,7 +42,15 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .then((cache) =>
+        Promise.all(
+          SHELL_ASSETS.map((url) =>
+            fetch(new Request(url, { cache: 'reload' })).then((res) =>
+              res.ok ? cache.put(url, res) : null
+            )
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -67,7 +75,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: 'no-cache' })
       .then((networkRes) => {
         if (networkRes.ok) {
           const clone = networkRes.clone();
