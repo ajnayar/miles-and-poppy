@@ -714,14 +714,33 @@
   justify-content: center;
   gap: 3px;
   min-height: 64px;
+  width: 100%;
   padding: 8px 6px;
   border-radius: var(--radius-md);
   border: 1.5px dashed var(--border-strong);
   background: var(--bg-surface);
   color: var(--ink-muted);
+  font-family: inherit;
   font-size: 0.78rem;
   font-weight: 600;
   text-align: center;
+  cursor: pointer;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.daycare-stamp:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--gold-500);
+  box-shadow: var(--shadow-sm);
+}
+
+.daycare-stamp:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.daycare-stamp:disabled {
+  cursor: default;
+  opacity: 0.85;
 }
 
 .daycare-stamp-num {

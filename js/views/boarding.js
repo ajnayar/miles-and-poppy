@@ -94,11 +94,25 @@ function renderGroomingDaycareTab(pet, editable, settings) {
     const isBonus = num > pack.paidDays;
     const isUsed = num <= pack.usedDays;
     const isNext = num === pack.usedDays + 1;
+    const actionHint = isUsed
+      ? num === pack.usedDays
+        ? `Tap to uncheck day ${num}`
+        : `Tap to set count to ${num}`
+      : `Tap to log up to day ${num}`;
     return `
-      <div class="daycare-stamp ${isUsed ? 'is-used' : ''} ${isBonus ? 'is-bonus' : ''} ${isNext ? 'is-next' : ''}" title="${isBonus ? 'Free Bonus Day' : `Paid Day ${num}`}">
+      <button
+        type="button"
+        class="daycare-stamp ${isUsed ? 'is-used' : ''} ${isBonus ? 'is-bonus' : ''} ${isNext ? 'is-next' : ''}"
+        data-action="daycare-set-slot"
+        data-slot="${num}"
+        aria-pressed="${isUsed}"
+        ${editable ? '' : 'disabled'}
+        title="${isBonus ? 'Free Bonus Day' : `Paid Day ${num}`} — ${actionHint}"
+        aria-label="${isBonus ? `Day ${num} Free Bonus Day` : `Day ${num}`}: ${isUsed ? 'Logged' : 'Not used'}. ${actionHint}"
+      >
         <span class="daycare-stamp-num">${isUsed ? '✓' : num}</span>
         <span class="daycare-stamp-tag">${isBonus ? 'FREE +1' : isUsed ? 'Logged' : `Day ${num}`}</span>
-      </div>
+      </button>
     `;
   }).join('');
 
@@ -113,7 +127,7 @@ function renderGroomingDaycareTab(pet, editable, settings) {
           <div class="eyebrow">${escapeHtml(defaultPlace)} · ${pack.paidDays} + ${pack.bonusDays} Free Pack</div>
           <h2>Daycare Check-In Counter</h2>
           <p class="card-subtitle">
-            Log every daycare drop-off so you always know days logged vs. days left before buying the next pack.
+            Tap any numbered day block below, Check In Today (+1), or −1/+1 to track days logged vs. left before buying the next pack.
           </p>
         </div>
         ${
