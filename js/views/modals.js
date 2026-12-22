@@ -202,13 +202,13 @@ export function openModal(modalType, opts = {}, showToast = () => {}) {
     case 'expense-repeat-form':
       return openRepeatExpenseModal(pet, opts.existingId || null, showToast);
     case 'titer-form':
-      return openTiterModal(pet, showToast);
+      return openTiterModal(pet, showToast, opts.existingId || null);
     case 'travel-form':
-      return openTravelModal(pet, showToast);
+      return openTravelModal(pet, showToast, opts.existingId || null);
     case 'facility-form':
-      return openFacilityModal(pet, showToast);
+      return openFacilityModal(pet, showToast, opts.existingId || null);
     case 'stay-form':
-      return openStayModal(pet, showToast);
+      return openStayModal(pet, showToast, opts.existingId || null);
     case 'daycare-pack-form':
       return openDaycarePackModal(pet, showToast);
     case 'care-form':
@@ -1247,23 +1247,24 @@ function openRepeatExpenseModal(pet, existingId, showToast) {
   });
 }
 
-function openTiterModal(pet, showToast) {
+function openTiterModal(pet, showToast, existingId = null) {
+  const existing = existingId ? (pet.titerTests || []).find((t) => t.id === existingId) : null;
   openSimpleListModal(
-    `Add FAVN / Rabies Antibody Titer`,
+    existing ? `Edit FAVN / Rabies Antibody Titer` : `Add FAVN / Rabies Antibody Titer`,
     `
       <div class="field full">
         <label>Blood Sample Date * (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('sampleDate', todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
+        ${renderDateDropdown('sampleDate', existing ? existing.sampleDate || '' : todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
       </div>
-      <div class="field"><label>Result (IU/mL) *</label><input name="resultIuMl" type="number" step="0.01" required placeholder="e.g., 2.84"></div>
-      <div class="field"><label>Certificate Number</label><input name="certificateNo"></div>
-      <div class="field full"><label>Approved Laboratory *</label><input name="labName" required placeholder="Kansas State University Rabies Lab (FAVN)"></div>
-      <div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
+      <div class="field"><label>Result (IU/mL) *</label><input name="resultIuMl" type="number" step="0.01" required value="${escapeHtml(existing?.resultIuMl || '')}" placeholder="e.g., 2.84"></div>
+      <div class="field"><label>Certificate Number</label><input name="certificateNo" value="${escapeHtml(existing?.certificateNo || '')}"></div>
+      <div class="field full"><label>Approved Laboratory *</label><input name="labName" required value="${escapeHtml(existing?.labName || '')}" placeholder="Kansas State University Rabies Lab (FAVN)"></div>
+      <div class="field full"><label>Notes</label><textarea name="notes">${escapeHtml(existing?.notes || '')}</textarea></div>
     `,
     (fd) => {
       const res = Number(fd.get('resultIuMl') || 0);
       return {
-        id: uid('titer'),
+        id: existing ? existing.id : uid('titer'),
         sampleDate: readDateDropdown(fd, 'sampleDate', 'Blood Sample Date', true),
         resultIuMl: String(fd.get('resultIuMl')),
         status: res >= 0.5 ? 'Pass (≥ 0.5 IU/mL)' : 'Below 0.5 IU/mL Threshold',
@@ -1274,75 +1275,92 @@ function openTiterModal(pet, showToast) {
     },
     pet,
     'titerTests',
-    showToast
+    showToast,
+    null,
+    existing?.id || null
   );
 }
 
-function openTravelModal(pet, showToast) {
+function openTravelModal(pet, showToast, existingId = null) {
+  const existing = existingId ? (pet.travelPlans || []).find((t) => t.id === existingId) : null;
+  const currentPreset = existing?.presetKey || 'EU';
   const presets = Object.entries(TRAVEL_DESTINATION_PRESETS)
-    .map(([k, v]) => `<option value="${k}">${escapeHtml(v.label)}</option>`)
+    .map(([k, v]) => `<option value="${k}" ${currentPreset === k ? 'selected' : ''}>${escapeHtml(v.label)}</option>`)
     .join('');
   openSimpleListModal(
-    `Plan International Trip for ${pet.name}`,
+    existing ? `Edit International Trip — ${pet.name}` : `Plan International Trip for ${pet.name}`,
     `
       <div class="field full"><label>Compliance Preset</label><select name="presetKey">${presets}</select></div>
-      <div class="field full"><label>Destination City / Country *</label><input name="destination" required placeholder="e.g., London, UK or Mumbai, India"></div>
+      <div class="field full"><label>Destination City / Country *</label><input name="destination" required value="${escapeHtml(existing?.destination || '')}" placeholder="e.g., London, UK or Mumbai, India"></div>
       <div class="field full">
         <label>Departure Date * (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('departureDate', '', { required: true, minYear: 2025, maxYear: 2036 })}
+        ${renderDateDropdown('departureDate', existing?.departureDate || '', { required: true, minYear: 2025, maxYear: 2036 })}
       </div>
       <div class="field full">
         <label>Return Date — Optional (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('returnDate', '', { required: false, minYear: 2025, maxYear: 2036 })}
+        ${renderDateDropdown('returnDate', existing?.returnDate || '', { required: false, minYear: 2025, maxYear: 2036 })}
       </div>
-      <div class="field full"><label>Airline / Booking Reference</label><input name="airline"></div>
+      <div class="field full"><label>Airline / Booking Reference</label><input name="airline" value="${escapeHtml(existing?.airline || '')}"></div>
       <div class="field full">
         <label>Health Certificate Endorsed Date — Optional (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('healthCertIssuedDate', '', { required: false, minYear: 2025, maxYear: 2036 })}
+        ${renderDateDropdown('healthCertIssuedDate', existing?.healthCertIssuedDate || '', { required: false, minYear: 2025, maxYear: 2036 })}
       </div>
-      <div class="field full"><label class="checkbox-row"><input type="checkbox" name="requiresTapeworm" value="1"> Requires Tapeworm 24–120h window</label></div>
-      <div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
+      <div class="field full"><label class="checkbox-row"><input type="checkbox" name="requiresTapeworm" value="1" ${existing?.requiresTapeworm ? 'checked' : ''}> Requires Tapeworm 24–120h window</label></div>
+      <div class="field full"><label>Notes</label><textarea name="notes">${escapeHtml(existing?.notes || '')}</textarea></div>
     `,
     (fd) => {
       const presetKey = String(fd.get('presetKey') || 'EU');
       const preset = TRAVEL_DESTINATION_PRESETS[presetKey] || TRAVEL_DESTINATION_PRESETS.CUSTOM;
+      const keepChecklist = existing && existing.presetKey === presetKey && Array.isArray(existing.checklist);
       return {
-        id: uid('trip'),
+        id: existing ? existing.id : uid('trip'),
         presetKey,
         destination: String(fd.get('destination')).trim(),
         departureDate: readDateDropdown(fd, 'departureDate', 'Departure Date', true),
         returnDate: readDateDropdown(fd, 'returnDate', 'Return Date', false),
         airline: String(fd.get('airline') || '').trim(),
         healthCertIssuedDate: readDateDropdown(fd, 'healthCertIssuedDate', 'Health Certificate Date', false),
-        requiresTapeworm: Boolean(fd.get('requiresTapeworm')) || preset.requiresTapeworm,
-        checklist: preset.checklist.map((text, idx) => ({
-          id: uid(`chk_${idx}`),
-          text,
-          done: false,
-        })),
+        requiresTapeworm: Boolean(fd.get('requiresTapeworm')) || (!existing && preset.requiresTapeworm),
+        checklist: keepChecklist
+          ? existing.checklist
+          : preset.checklist.map((text, idx) => ({
+              id: uid(`chk_${idx}`),
+              text,
+              done: false,
+            })),
         notes: String(fd.get('notes') || '').trim(),
       };
     },
     pet,
     'travelPlans',
-    showToast
+    showToast,
+    null,
+    existing?.id || null
   );
 }
 
-function openFacilityModal(pet, showToast) {
+function openFacilityModal(pet, showToast, existingId = null) {
+  const existing = existingId ? (pet.boardingFacilities || []).find((f) => f.id === existingId) : null;
+  const types = ['Boarding Kennel', 'Pet Sitter', 'Groomer', 'Doggy Daycare'];
+  if (existing?.type && !types.includes(existing.type)) types.unshift(existing.type);
+  const reqVaxStr = existing
+    ? (existing.requiredVaccines || []).join(', ')
+    : 'Rabies, DHPP, Bordetella';
   openSimpleListModal(
-    `Add Boarding Kennel, Groomer or Sitter`,
+    existing ? `Edit Facility / Sitter` : `Add Boarding Kennel, Groomer or Sitter`,
     `
-      <div class="field"><label>Type</label><select name="type"><option>Boarding Kennel</option><option>Pet Sitter</option><option>Groomer</option><option>Doggy Daycare</option></select></div>
-      <div class="field"><label>Name *</label><input name="name" required></div>
-      <div class="field"><label>Phone</label><input name="phone"></div>
-      <div class="field"><label>Hours / Drop-off Rules</label><input name="hours"></div>
-      <div class="field full"><label>Address</label><input name="address"></div>
-      <div class="field full"><label>Required Vaccines (comma-separated)</label><input name="requiredVaccines" value="Rabies, DHPP, Bordetella"></div>
-      <div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
+      <div class="field"><label>Type</label><select name="type">${types
+        .map((t) => `<option ${(existing?.type || 'Boarding Kennel') === t ? 'selected' : ''}>${escapeHtml(t)}</option>`)
+        .join('')}</select></div>
+      <div class="field"><label>Name *</label><input name="name" required value="${escapeHtml(existing?.name || '')}"></div>
+      <div class="field"><label>Phone</label><input name="phone" value="${escapeHtml(existing?.phone || '')}"></div>
+      <div class="field"><label>Hours / Drop-off Rules</label><input name="hours" value="${escapeHtml(existing?.hours || '')}"></div>
+      <div class="field full"><label>Address</label><input name="address" value="${escapeHtml(existing?.address || '')}"></div>
+      <div class="field full"><label>Required Vaccines (comma-separated)</label><input name="requiredVaccines" value="${escapeHtml(reqVaxStr)}"></div>
+      <div class="field full"><label>Notes</label><textarea name="notes">${escapeHtml(existing?.notes || '')}</textarea></div>
     `,
     (fd) => ({
-      id: uid('brd'),
+      id: existing ? existing.id : uid('brd'),
       type: String(fd.get('type')),
       name: String(fd.get('name')).trim(),
       phone: String(fd.get('phone') || '').trim(),
@@ -1356,53 +1374,60 @@ function openFacilityModal(pet, showToast) {
     }),
     pet,
     'boardingFacilities',
-    showToast
+    showToast,
+    null,
+    existing?.id || null
   );
 }
 
-function openStayModal(pet, showToast) {
+function openStayModal(pet, showToast, existingId = null) {
+  const existing = existingId ? (pet.boardingStays || []).find((s) => s.id === existingId) : null;
   const facilities = pet.boardingFacilities || [];
   openSimpleListModal(
-    `Book / Log Boarding Stay for ${pet.name}`,
+    existing ? `Edit Boarding Stay — ${pet.name}` : `Book / Log Boarding Stay for ${pet.name}`,
     `
       <div class="field full">
         <label>Facility / Sitter Name *</label>
-        <input name="facilityName" required list="fac-datalist" value="${escapeHtml(facilities[0]?.name || '')}">
+        <input name="facilityName" required list="fac-datalist" value="${escapeHtml(existing ? existing.facilityName || '' : facilities[0]?.name || '')}">
         <datalist id="fac-datalist">${facilities.map((f) => `<option value="${escapeHtml(f.name)}"></option>`).join('')}</datalist>
       </div>
       <div class="field full">
         <label>Check-In Date * (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('checkInDate', todayISO(), { required: true, minYear: 2024, maxYear: 2034 })}
+        ${renderDateDropdown('checkInDate', existing ? existing.checkInDate || '' : todayISO(), { required: true, minYear: 2024, maxYear: 2034 })}
       </div>
       <div class="field full">
         <label>Check-Out Date * (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('checkOutDate', '', { required: true, minYear: 2024, maxYear: 2034 })}
+        ${renderDateDropdown('checkOutDate', existing?.checkOutDate || '', { required: true, minYear: 2024, maxYear: 2034 })}
       </div>
-      <div class="field full"><label>Estimated Cost (${escapeHtml(store.settings.currency)})</label><input name="cost" type="number" step="0.01" min="0"></div>
-      <div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
+      <div class="field full"><label>Estimated Cost (${escapeHtml(store.settings.currency)})</label><input name="cost" type="number" step="0.01" min="0" value="${existing && existing.cost ? escapeHtml(existing.cost) : ''}"></div>
+      <div class="field full"><label>Notes</label><textarea name="notes">${escapeHtml(existing?.notes || '')}</textarea></div>
     `,
     (fd) => {
       const fname = String(fd.get('facilityName')).trim();
       const matched = facilities.find((f) => f.name.toLowerCase() === fname.toLowerCase());
       return {
-        id: uid('stay'),
-        facilityId: matched?.id || '',
+        id: existing ? existing.id : uid('stay'),
+        facilityId: matched?.id || existing?.facilityId || '',
         facilityName: fname,
         checkInDate: readDateDropdown(fd, 'checkInDate', 'Check-In Date', true),
         checkOutDate: readDateDropdown(fd, 'checkOutDate', 'Check-Out Date', true),
         cost: Number(fd.get('cost') || 0),
         notes: String(fd.get('notes') || '').trim(),
-        packingList: [
-          { id: uid('pk'), text: 'Pre-portioned meals & treats', done: false },
-          { id: uid('pk'), text: 'Medications / supplements', done: false },
-          { id: uid('pk'), text: 'Comfort blanket or favorite toy', done: false },
-          { id: uid('pk'), text: 'Printed Kennel Readiness Packet', done: false },
-        ],
+        packingList: existing?.packingList?.length
+          ? existing.packingList
+          : [
+              { id: uid('pk'), text: 'Pre-portioned meals & treats', done: false },
+              { id: uid('pk'), text: 'Medications / supplements', done: false },
+              { id: uid('pk'), text: 'Comfort blanket or favorite toy', done: false },
+              { id: uid('pk'), text: 'Printed Kennel Readiness Packet', done: false },
+            ],
       };
     },
     pet,
     'boardingStays',
-    showToast
+    showToast,
+    null,
+    existing?.id || null
   );
 }
 

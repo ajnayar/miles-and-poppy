@@ -514,6 +514,7 @@ export async function resolveDocumentBlob(pet, doc) {
   if (pinned?.blob) return pinned.blob;
 
   if (store.mode === 'drive' && doc.driveFileId) {
+    await ensureDriveAuth();
     return await downloadDriveBlob(doc.driveFileId);
   }
 

@@ -159,6 +159,9 @@ export function renderSettingsView(store) {
             mode === 'drive'
               ? `<button type="button" class="btn btn-primary" data-action="sync-drive" ${store.syncing ? 'disabled' : ''}>
                    ${icon('refresh')} Sync Google Drive Now
+                 </button>
+                 <button type="button" class="btn" data-action="reconnect-drive" ${store.syncing ? 'disabled' : ''}>
+                   ${icon('shield')} Reconnect Auth
                  </button>`
               : `<button type="button" class="btn btn-sage" data-action="go-auth">
                    ${icon('cloud')} Switch to Live Google Drive
@@ -167,6 +170,9 @@ export function renderSettingsView(store) {
                    ${icon('refresh')} Reset Demo Data
                  </button>`
           }
+          <button type="button" class="btn" data-action="export-json-backup">
+            ${icon('download')} Download JSON Backup
+          </button>
         </div>
       </section>
     </div>

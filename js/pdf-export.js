@@ -34,7 +34,8 @@ export function exportPetPDF(pet, kind, settings) {
 
   sheet.setAttribute('aria-hidden', 'false');
   const prevTitle = document.title;
-  document.title = `MilesAndPoppy_${pet.name}_${kind}_${todayISO()}`;
+  const safeName = String(pet.name || 'Pet').replace(/[^a-zA-Z0-9_-]+/g, '_');
+  document.title = `MilesAndPoppy_${safeName}_${kind}_${todayISO().replace(/\//g, '-')}`;
   window.print();
   setTimeout(() => {
     document.title = prevTitle;
@@ -42,12 +43,22 @@ export function exportPetPDF(pet, kind, settings) {
   }, 400);
 }
 
+function getLatestWeightLbs(pet) {
+  const latestVisit = [...(pet.visits || [])]
+    .filter((v) => v.weightLbs !== null && v.weightLbs !== undefined && v.weightLbs !== '')
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+  return latestVisit?.weightLbs ?? null;
+}
+
+function getOwnersDisplay(pet) {
+  const pp = pet.passport || {};
+  return (pet.owners || []).length ? pet.owners.join(', ') : pp.ownerPrimary || '—';
+}
+
 function buildPassportSummaryHTML(pet, df, weightUnit, generated) {
   const pp = pet.passport || {};
-  const latestVisit = [...(pet.visits || [])]
-    .filter((v) => v.weightLbs)
-    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
-  const ownersText = (pet.owners || []).length ? pet.owners.join(', ') : pp.ownerPrimary || '—';
+  const latestWeightLbs = getLatestWeightLbs(pet);
+  const ownersText = getOwnersDisplay(pet);
 
   return `
     <div class="ps-header">
@@ -62,14 +73,14 @@ function buildPassportSummaryHTML(pet, df, weightUnit, generated) {
     </div>
 
     <div class="ps-hero">
-      <img class="ps-photo" src="${escapeHtml(pet.photoUrl || './assets/icons/icon.svg')}" alt="">
+      <img class="ps-photo" src="${escapeHtml(pet.photoUrl || './assets/icons/icon-192.png')}" alt="">
       <div class="ps-grid">
         <div><div class="ps-field-label">Species / Breed</div><div class="ps-field-val">${escapeHtml(pet.species)} · ${escapeHtml(pet.breed || '—')}</div></div>
         <div><div class="ps-field-label">Date of Birth / Age</div><div class="ps-field-val">${escapeHtml(formatDate(pet.dob, df))} (${escapeHtml(formatAge(pet.dob))})</div></div>
         <div><div class="ps-field-label">Sex</div><div class="ps-field-val">${escapeHtml(pet.sex || '—')}</div></div>
         <div><div class="ps-field-label">ISO Microchip #</div><div class="ps-field-val">${escapeHtml(pp.microchipNumber || '—')}</div></div>
         <div><div class="ps-field-label">Implant Date &amp; Location</div><div class="ps-field-val">${escapeHtml(formatDate(pp.microchipDate, df))} · ${escapeHtml(pp.microchipLocation || '—')}</div></div>
-        <div><div class="ps-field-label">Current Weight</div><div class="ps-field-val">${escapeHtml(formatWeight(latestVisit?.weightLbs, weightUnit))}</div></div>
+        <div><div class="ps-field-label">Current Weight</div><div class="ps-field-val">${escapeHtml(formatWeight(latestWeightLbs, weightUnit))}</div></div>
         <div><div class="ps-field-label">Coat &amp; Markings</div><div class="ps-field-val">${escapeHtml(pet.coatColor || '—')} ${pet.markings ? `· ${escapeHtml(pet.markings)}` : ''}</div></div>
         <div><div class="ps-field-label">Primary / Issuing Vet</div><div class="ps-field-val">${escapeHtml(pet.vets?.[0]?.clinic || pp.issuingVet || '—')}</div></div>
         <div><div class="ps-field-label">Owner(s) &amp; Phone</div><div class="ps-field-val">${escapeHtml(ownersText)}${pp.ownerPhone ? ` · ${escapeHtml(pp.ownerPhone)}` : ''}</div></div>
@@ -83,22 +94,51 @@ function buildPassportSummaryHTML(pet, df, weightUnit, generated) {
           <tr><th>Vaccine</th><th>Date Given</th><th>Valid Until</th><th>Brand &amp; Lot #</th><th>Clinic</th><th>Status</th></tr>
         </thead>
         <tbody>
-          ${(pet.vaccines || [])
-            .map((v) => {
-              const st = getDueStatus(v.nextDueDate);
-              return `<tr>
-                <td><strong>${escapeHtml(v.name)}</strong></td>
-                <td>${escapeHtml(formatDate(v.dateGiven, df))}</td>
-                <td>${escapeHtml(formatDate(v.nextDueDate, df))}</td>
-                <td>${escapeHtml(v.brand || '—')} ${v.lotNumber ? `(${escapeHtml(v.lotNumber)})` : ''}</td>
-                <td>${escapeHtml(v.vetClinic || '—')}</td>
-                <td>${escapeHtml(st.label)}</td>
-              </tr>`;
-            })
-            .join('')}
+          ${
+            (pet.vaccines || []).length
+              ? (pet.vaccines || [])
+                  .map((v) => {
+                    const st = getDueStatus(v.nextDueDate);
+                    const doseSuffix = v.doseStage ? ` (${escapeHtml(v.doseStage)})` : '';
+                    return `<tr>
+                      <td><strong>${escapeHtml(v.name)}</strong>${doseSuffix}</td>
+                      <td>${escapeHtml(formatDate(v.dateGiven, df))}</td>
+                      <td>${v.nextDueDate ? escapeHtml(formatDate(v.nextDueDate, df)) : 'No booster set'}</td>
+                      <td>${escapeHtml(v.brand || '—')} ${v.lotNumber ? `(${escapeHtml(v.lotNumber)})` : ''}</td>
+                      <td>${escapeHtml(v.vetClinic || '—')}</td>
+                      <td>${v.nextDueDate ? escapeHtml(st.label) : 'Logged'}</td>
+                    </tr>`;
+                  })
+                  .join('')
+              : `<tr><td colspan="6">No vaccination records logged yet.</td></tr>`
+          }
         </tbody>
       </table>
     </div>
+
+    ${
+      pet.preventatives?.length
+        ? `<div class="ps-section">
+             <h2>Preventatives &amp; Dewormers</h2>
+             <table class="ps-table">
+               <thead><tr><th>Product</th><th>Type / Covers</th><th>Last Given</th><th>Next Due</th><th>Cadence &amp; Dose</th></tr></thead>
+               <tbody>
+                 ${pet.preventatives
+                   .map(
+                     (p) => `<tr>
+                       <td><strong>${escapeHtml(p.name)}</strong></td>
+                       <td>${escapeHtml(p.type || '—')}</td>
+                       <td>${escapeHtml(formatDate(p.lastGivenDate, df))}</td>
+                       <td>${p.nextDueDate ? escapeHtml(formatDate(p.nextDueDate, df)) : 'One-time / None'}</td>
+                       <td>${escapeHtml(p.cadence || '—')}${p.dosage ? ` · ${escapeHtml(p.dosage)}` : ''}</td>
+                     </tr>`
+                   )
+                   .join('')}
+               </tbody>
+             </table>
+           </div>`
+        : ''
+    }
 
     ${
       pet.titerTests?.length
@@ -133,7 +173,7 @@ function buildPassportSummaryHTML(pet, df, weightUnit, generated) {
             .map(
               (v) => `<tr>
                 <td>${escapeHtml(v.role)}</td>
-                <td><strong>${escapeHtml(v.clinic)}</strong> (${escapeHtml(v.name || '')})</td>
+                <td><strong>${escapeHtml(v.clinic)}</strong>${v.name ? ` (${escapeHtml(v.name)})` : ''}</td>
                 <td>${escapeHtml(v.phone || '')}</td>
                 <td>${escapeHtml(v.address || '')}</td>
               </tr>`
@@ -149,7 +189,7 @@ function buildPassportSummaryHTML(pet, df, weightUnit, generated) {
     </div>
 
     <div class="ps-footer">
-      <span>Generated locally by Miles &amp; Poppy (zero cloud transmission) · ${escapeHtml(pet.householdName)}</span>
+      <span>Generated locally by Miles &amp; Poppy (zero cloud transmission) · Owners: ${escapeHtml(ownersText)}</span>
       <span>Printed ${escapeHtml(generated)}</span>
     </div>
   `;
@@ -161,12 +201,14 @@ function buildKennelPacketHTML(pet, df, weightUnit, generated) {
   const reqs = fac?.requiredVaccines?.length ? fac.requiredVaccines : ['Rabies', 'DHPP', 'Bordetella'];
   const check = evaluateBoardingReadiness(pet, reqs, todayISO());
   const cg = pet.careGuide || {};
+  const ownersText = getOwnersDisplay(pet);
+  const latestWeightLbs = getLatestWeightLbs(pet);
 
   return `
     <div class="ps-header">
       <div>
         <div class="ps-kicker">Boarding Kennel Readiness Packet</div>
-        <h1 class="ps-title">${escapeHtml(pet.name)} (${escapeHtml(pet.breed)})</h1>
+        <h1 class="ps-title">${escapeHtml(pet.name)}${pet.breed ? ` (${escapeHtml(pet.breed)})` : ''}</h1>
       </div>
       <div style="text-align:right;">
         <div class="ps-field-label">Microchip #</div>
@@ -215,7 +257,7 @@ function buildKennelPacketHTML(pet, df, weightUnit, generated) {
       <h2>Owner &amp; Emergency Veterinary Authorization</h2>
       <table class="ps-table">
         <tbody>
-          <tr><th style="width:28%;">Owners</th><td>${escapeHtml(pp.ownerPrimary || '—')} · ${escapeHtml(pp.ownerPhone || '')}</td></tr>
+          <tr><th style="width:28%;">Owners</th><td>${escapeHtml(ownersText)}${pp.ownerPhone ? ` · ${escapeHtml(pp.ownerPhone)}` : ''}</td></tr>
           ${(pet.vets || [])
             .map(
               (v) => `<tr><th>${escapeHtml(v.role)}</th><td>${escapeHtml(v.clinic)} — ${escapeHtml(v.phone || '')} (${escapeHtml(v.address || '')})</td></tr>`
@@ -226,7 +268,7 @@ function buildKennelPacketHTML(pet, df, weightUnit, generated) {
     </div>
 
     <div class="ps-footer">
-      <span>Miles &amp; Poppy Boarding Packet · ${escapeHtml(pet.name)} (${escapeHtml(formatWeight(pet.visits?.[pet.visits.length - 1]?.weightLbs, weightUnit))})</span>
+      <span>Miles &amp; Poppy Boarding Packet · ${escapeHtml(pet.name)} (${escapeHtml(formatWeight(latestWeightLbs, weightUnit))})</span>
       <span>Printed ${escapeHtml(generated)}</span>
     </div>
   `;
@@ -235,11 +277,12 @@ function buildKennelPacketHTML(pet, df, weightUnit, generated) {
 function buildCareSheetHTML(pet, generated) {
   const cg = pet.careGuide || {};
   const pp = pet.passport || {};
+  const ownersText = getOwnersDisplay(pet);
   return `
     <div class="ps-header">
       <div>
         <div class="ps-kicker">Emergency &amp; Family Sitter Care Sheet</div>
-        <h1 class="ps-title">${escapeHtml(pet.name)} — ${escapeHtml(pet.breed)}</h1>
+        <h1 class="ps-title">${escapeHtml(pet.name)}${pet.breed ? ` — ${escapeHtml(pet.breed)}` : ''}</h1>
       </div>
       <div style="text-align:right;">
         <div class="ps-field-label">Owner Phone</div>
@@ -272,7 +315,7 @@ function buildCareSheetHTML(pet, generated) {
       <table class="ps-table">
         <thead><tr><th>Contact</th><th>Name / Clinic</th><th>Phone</th><th>Address</th></tr></thead>
         <tbody>
-          <tr><td>Owners</td><td>${escapeHtml(pp.ownerPrimary || '—')}</td><td><strong>${escapeHtml(pp.ownerPhone || '—')}</strong></td><td>${escapeHtml(pp.ownerAddress || '')}</td></tr>
+          <tr><td>Owners</td><td>${escapeHtml(ownersText)}</td><td><strong>${escapeHtml(pp.ownerPhone || '—')}</strong></td><td>${escapeHtml(pp.ownerAddress || '')}</td></tr>
           ${(pet.vets || [])
             .map(
               (v) => `<tr><td>${escapeHtml(v.role)}</td><td>${escapeHtml(v.clinic)}</td><td><strong>${escapeHtml(v.phone || '')}</strong></td><td>${escapeHtml(v.address || '')}</td></tr>`

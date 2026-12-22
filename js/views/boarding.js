@@ -272,9 +272,14 @@ function renderGroomingDaycareTab(pet, editable, settings) {
                          </div>
                          ${
                            editable
-                             ? `<button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="boardingFacilities" data-item-id="${escapeHtml(f.id)}" aria-label="Delete facility">
-                                  ${icon('trash')}
-                                </button>`
+                             ? `<div style="display:flex; gap:4px; align-items:center;">
+                                  <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="facility-form" data-id="${escapeHtml(f.id)}" aria-label="Edit facility" title="Edit">
+                                    ${icon('edit')}
+                                  </button>
+                                  <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="boardingFacilities" data-item-id="${escapeHtml(f.id)}" aria-label="Delete facility" title="Delete">
+                                    ${icon('trash')}
+                                  </button>
+                                </div>`
                              : ''
                          }
                        </div>
@@ -421,9 +426,14 @@ function renderReadinessTab(pet, editable, settings) {
                          </div>
                          ${
                            editable
-                             ? `<button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="boardingStays" data-item-id="${escapeHtml(stay.id)}" aria-label="Delete stay">
-                                  ${icon('trash')}
-                                </button>`
+                             ? `<div style="display:flex; gap:4px; align-items:center;">
+                                  <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="stay-form" data-id="${escapeHtml(stay.id)}" aria-label="Edit stay" title="Edit">
+                                    ${icon('edit')}
+                                  </button>
+                                  <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="boardingStays" data-item-id="${escapeHtml(stay.id)}" aria-label="Delete stay" title="Delete">
+                                    ${icon('trash')}
+                                  </button>
+                                </div>`
                              : ''
                          }
                        </div>
@@ -495,9 +505,14 @@ function renderDirectoryTab(pet, editable) {
                          </div>
                          ${
                            editable
-                             ? `<button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="boardingFacilities" data-item-id="${escapeHtml(f.id)}" aria-label="Delete facility">
-                                  ${icon('trash')}
-                                </button>`
+                             ? `<div style="display:flex; gap:4px; align-items:center;">
+                                  <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="facility-form" data-id="${escapeHtml(f.id)}" aria-label="Edit facility" title="Edit">
+                                    ${icon('edit')}
+                                  </button>
+                                  <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="boardingFacilities" data-item-id="${escapeHtml(f.id)}" aria-label="Delete facility" title="Delete">
+                                    ${icon('trash')}
+                                  </button>
+                                </div>`
                              : ''
                          }
                        </div>

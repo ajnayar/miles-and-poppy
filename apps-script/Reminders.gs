@@ -54,13 +54,18 @@ function runDailyPetReminders() {
     return;
   }
   const rootFolder = roots.next();
-  const householdFolders = rootFolder.getFolders();
   const today = stripTime_(new Date());
 
+  // Scan household subfolders (skipping any root-level documents folder)
+  const householdFolders = rootFolder.getFolders();
   while (householdFolders.hasNext()) {
     const hhFolder = householdFolders.next();
+    if (hhFolder.getName().toLowerCase() === 'documents') continue;
     processHouseholdFolder_(hhFolder, today);
   }
+
+  // Also check if any pet-*.json files live directly inside Family-Pet-Hub root
+  processHouseholdFolder_(rootFolder, today);
 }
 
 function processHouseholdFolder_(hhFolder, today) {
@@ -127,7 +132,8 @@ function collectPetReminders_(pet, today) {
 
   (pet.vaccines || []).forEach((v) => {
     if (v.nextDueDate) {
-      pushItem('vac_' + pet.id + '_' + v.id, 'Vaccination', v.name + ' booster', v.nextDueDate, v.vetClinic || v.brand);
+      const stage = v.doseStage ? ' (' + v.doseStage + ')' : '';
+      pushItem('vac_' + pet.id + '_' + v.id, 'Vaccination', v.name + stage + ' booster', v.nextDueDate, v.vetClinic || v.brand);
     }
   });
 

@@ -422,8 +422,36 @@ function attachGlobalListeners() {
       if (action === 'export-ics-one') {
         const rem = collectReminders(store.pets).find((r) => r.id === btn.dataset.remId);
         if (!rem) return;
-        downloadTextFile(`miles-and-poppy-${rem.petName.toLowerCase()}-${rem.dueDate}.ics`, buildICS([rem]));
+        downloadTextFile(`miles-and-poppy-${rem.petName.toLowerCase()}-${rem.dueDate.replace(/\//g, '-')}.ics`, buildICS([rem]));
         showToast('Downloaded calendar event (.ics).');
+        return;
+      }
+
+      if (action === 'export-json-backup') {
+        const payload = {
+          app: 'Miles & Poppy',
+          exportedAt: new Date().toISOString(),
+          mode: store.mode,
+          familyMembers: store.familyMembers || [],
+          households: (store.households || []).map(({ id, name, alertEmails, calendarId }) => ({
+            id,
+            name,
+            alertEmails: alertEmails || [],
+            calendarId: calendarId || '',
+          })),
+          pets: (store.pets || []).map((pet) => {
+            const clean = { ...pet };
+            delete clean._driveFileId;
+            return clean;
+          }),
+        };
+        const stamp = todayISO().replace(/\//g, '-');
+        downloadTextFile(
+          `miles-and-poppy-backup-${stamp}.json`,
+          JSON.stringify(payload, null, 2),
+          'application/json;charset=utf-8'
+        );
+        showToast(`Downloaded backup of ${payload.pets.length} pet profile(s).`);
         return;
       }
 
@@ -917,7 +945,16 @@ function attachGlobalListeners() {
 async function registerServiceWorker() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     try {
-      await navigator.serviceWorker.register('./sw.js', { scope: './' });
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let updateNotified = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !updateNotified) {
+          updateNotified = true;
+          showToast('Miles & Poppy updated to the latest version.');
+        }
+      });
+      const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+      reg.update().catch(() => {});
     } catch {
       // Service worker optional in restricted contexts
     }

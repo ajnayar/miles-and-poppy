@@ -379,9 +379,14 @@ function renderBookletTab(pet, editable, settings) {
                        </div>
                        ${
                          editable
-                           ? `<button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="titerTests" data-item-id="${escapeHtml(t.id)}" aria-label="Delete titer test">
-                                ${icon('trash')}
-                              </button>`
+                           ? `<div style="display:flex; gap:4px; align-items:center;">
+                                <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="titer-form" data-id="${escapeHtml(t.id)}" aria-label="Edit titer test" title="Edit">
+                                  ${icon('edit')}
+                                </button>
+                                <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="titerTests" data-item-id="${escapeHtml(t.id)}" aria-label="Delete titer test" title="Delete">
+                                  ${icon('trash')}
+                                </button>
+                              </div>`
                            : ''
                        }
                      </div>`
@@ -456,9 +461,14 @@ function renderTravelTab(pet, editable, df) {
                          </div>
                          ${
                            editable
-                             ? `<button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="travelPlans" data-item-id="${escapeHtml(trip.id)}" aria-label="Delete trip">
-                                  ${icon('trash')}
-                                </button>`
+                             ? `<div style="display:flex; gap:4px; align-items:center;">
+                                  <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="travel-form" data-id="${escapeHtml(trip.id)}" aria-label="Edit trip" title="Edit">
+                                    ${icon('edit')}
+                                  </button>
+                                  <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="travelPlans" data-item-id="${escapeHtml(trip.id)}" aria-label="Delete trip" title="Delete">
+                                    ${icon('trash')}
+                                  </button>
+                                </div>`
                              : ''
                          }
                        </div>
