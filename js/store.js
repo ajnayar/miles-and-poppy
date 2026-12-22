@@ -449,6 +449,150 @@ export async function removePet(petId) {
   notify();
 }
 
+/**
+ * Restore pet profiles and family member names from a validated JSON backup.
+ * Supports:
+ * - mode === 'merge' (default): updates matching pets by id/name and adds new ones without deleting others.
+ * - mode === 'replace': replaces pets in editable households with the backup's pets (preserves read-only households).
+ * Enforces household canEdit permissions and updates existing Drive files in place.
+ */
+export async function restoreFromJsonBackup(parsedBackup, { mode = 'merge' } = {}) {
+  const editableHouseholds = getEditableHouseholds();
+  if (!editableHouseholds.length) {
+    throw new Error('Read-only access: only Editors can restore a JSON backup.');
+  }
+  if (!parsedBackup || !Array.isArray(parsedBackup.pets) || !parsedBackup.pets.length) {
+    throw new Error('Backup contains no valid pet profiles to restore.');
+  }
+
+  const defaultHousehold = editableHouseholds[0];
+  const resolveTargetHousehold = (backupPet, matchedExisting) => {
+    if (matchedExisting) {
+      const existingHh = getHousehold(matchedExisting.householdId);
+      if (existingHh?.canEdit) return existingHh;
+    }
+    const byId = editableHouseholds.find((h) => h.id === backupPet.householdId);
+    if (byId) return byId;
+    const byName = editableHouseholds.find(
+      (h) => h.name.toLowerCase() === String(backupPet.householdName || '').toLowerCase()
+    );
+    return byName || defaultHousehold;
+  };
+
+  if (store.mode === 'drive') {
+    store.syncing = true;
+    notify();
+  }
+
+  try {
+    if (store.mode === 'drive') {
+      await ensureDriveAuth();
+    }
+
+    const nowIso = new Date().toISOString();
+    const existingPets = [...store.pets];
+    const usedExistingIds = new Set();
+    const restoredPets = [];
+    let addedCount = 0;
+    let updatedCount = 0;
+    let skippedReadOnlyCount = 0;
+
+    for (const rawPet of parsedBackup.pets) {
+      const matched =
+        existingPets.find((p) => p.id === rawPet.id && !usedExistingIds.has(p.id)) ||
+        existingPets.find(
+          (p) =>
+            p.name.trim().toLowerCase() === rawPet.name.trim().toLowerCase() &&
+            !usedExistingIds.has(p.id)
+        );
+
+      if (matched && !canEditPet(matched)) {
+        skippedReadOnlyCount += 1;
+        continue;
+      }
+
+      const targetHh = resolveTargetHousehold(rawPet, matched);
+      const nextPet = {
+        ...rawPet,
+        id: matched ? matched.id : rawPet.id || uid('pet'),
+        householdId: targetHh.id,
+        householdName: targetHh.name,
+        owners: Array.isArray(rawPet.owners) ? rawPet.owners : [],
+        createdAt: matched?.createdAt || rawPet.createdAt || nowIso,
+        updatedAt: nowIso,
+      };
+      if (matched?._driveFileId) {
+        nextPet._driveFileId = matched._driveFileId;
+      }
+
+      if (store.mode === 'drive') {
+        const driveMeta = await savePetToDrive(nextPet, targetHh);
+        Object.assign(nextPet, driveMeta);
+      }
+
+      if (matched) {
+        usedExistingIds.add(matched.id);
+        updatedCount += 1;
+      } else {
+        addedCount += 1;
+      }
+      restoredPets.push(nextPet);
+    }
+
+    if (mode === 'replace') {
+      // Remove any existing editable pets that were NOT in the backup
+      const toRemove = existingPets.filter(
+        (p) => canEditPet(p) && !usedExistingIds.has(p.id)
+      );
+      if (store.mode === 'drive') {
+        for (const oldPet of toRemove) {
+          if (oldPet._driveFileId) {
+            await deletePetFromDrive(oldPet._driveFileId);
+          }
+        }
+      }
+      const readOnlyPets = existingPets.filter((p) => !canEditPet(p));
+      store.pets = sortPetsForViewer(
+        [...readOnlyPets, ...restoredPets],
+        store.user,
+        store.households,
+        store.settings.deviceOwner
+      );
+    } else {
+      const untouchedPets = existingPets.filter((p) => !usedExistingIds.has(p.id));
+      store.pets = sortPetsForViewer(
+        [...untouchedPets, ...restoredPets],
+        store.user,
+        store.households,
+        store.settings.deviceOwner
+      );
+    }
+
+    if (Array.isArray(parsedBackup.familyMembers) && parsedBackup.familyMembers.length) {
+      await addFamilyMembers(parsedBackup.familyMembers);
+    }
+
+    if (!store.pets.find((p) => p.id === store.activePetId)) {
+      store.activePetId = store.pets[0]?.id || null;
+    }
+    store.lastSyncedAt = nowIso;
+    await persistActiveSnapshot();
+    notify();
+
+    return {
+      restoredCount: restoredPets.length,
+      addedCount,
+      updatedCount,
+      skippedReadOnlyCount,
+    };
+  } finally {
+    if (store.mode === 'drive') {
+      store.syncing = false;
+      notify();
+    }
+  }
+}
+
 export async function updateHouseholdSettings(householdId, updates) {
   const hh = getHousehold(householdId);
   if (!hh || !hh.canEdit) {

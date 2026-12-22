@@ -918,3 +918,132 @@ export function buildRecurringMonthlyExpenses(baseExpense, totalMonths, existing
   return { created, skippedCount };
 }
 
+const BACKUP_ARRAY_FIELDS = [
+  'owners',
+  'allergies',
+  'conditions',
+  'vaccines',
+  'preventatives',
+  'medications',
+  'vets',
+  'visits',
+  'expenses',
+  'boardingFacilities',
+  'boardingStays',
+  'titerTests',
+  'travelPlans',
+  'documents',
+];
+
+function sanitizePhotoUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.startsWith('data:image/') || s.startsWith('./') || s.startsWith('assets/')) {
+    return s;
+  }
+  return '';
+}
+
+function stripDangerousKeys(value) {
+  if (Array.isArray(value)) return value.map(stripDangerousKeys);
+  if (!value || typeof value !== 'object') return value;
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype' || k === '_driveFileId') {
+      continue;
+    }
+    out[k] = stripDangerousKeys(v);
+  }
+  return out;
+}
+
+/**
+ * Validate and normalize a Miles & Poppy JSON backup payload before restore.
+ * Accepts either a raw JSON string or a parsed object.
+ * @param {string | object} rawInput
+ */
+export function parseAndValidateBackup(rawInput) {
+  let parsed = rawInput;
+  if (typeof rawInput === 'string') {
+    if (!rawInput.trim()) {
+      throw new Error('The selected JSON file is empty.');
+    }
+    if (rawInput.length > 25 * 1024 * 1024) {
+      throw new Error('Backup file is too large (max 25 MB).');
+    }
+    try {
+      parsed = JSON.parse(rawInput);
+    } catch {
+      throw new Error('Invalid JSON file. Please choose a backup downloaded from Miles & Poppy.');
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid backup format: expected a Miles & Poppy JSON backup object.');
+  }
+
+  if (!Array.isArray(parsed.pets) || parsed.pets.length === 0) {
+    throw new Error('Backup file contains no pet profiles (`pets` array is missing or empty).');
+  }
+
+  const cleanRoot = stripDangerousKeys(parsed);
+  const pets = cleanRoot.pets.map((rawPet, idx) => {
+    if (!rawPet || typeof rawPet !== 'object' || Array.isArray(rawPet)) {
+      throw new Error(`Invalid pet entry at position ${idx + 1}.`);
+    }
+    const name = String(rawPet.name || '').trim();
+    if (!name) {
+      throw new Error(`Pet entry #${idx + 1} is missing a name.`);
+    }
+
+    const normalized = {
+      ...rawPet,
+      id: String(rawPet.id || '').trim() || uid('pet'),
+      name,
+      species: String(rawPet.species || 'Dog').trim() || 'Dog',
+      photoUrl: sanitizePhotoUrl(rawPet.photoUrl),
+      passport: rawPet.passport && typeof rawPet.passport === 'object' && !Array.isArray(rawPet.passport)
+        ? rawPet.passport
+        : {},
+      careGuide: rawPet.careGuide && typeof rawPet.careGuide === 'object' && !Array.isArray(rawPet.careGuide)
+        ? rawPet.careGuide
+        : {},
+    };
+
+    for (const field of BACKUP_ARRAY_FIELDS) {
+      normalized[field] = Array.isArray(rawPet[field]) ? rawPet[field] : [];
+    }
+    normalized.owners = normalized.owners.map((o) => String(o || '').trim()).filter(Boolean);
+    return normalized;
+  });
+
+  const familyMembers = Array.isArray(cleanRoot.familyMembers)
+    ? Array.from(new Set(cleanRoot.familyMembers.map((m) => String(m || '').trim()).filter(Boolean)))
+    : [];
+
+  const households = Array.isArray(cleanRoot.households)
+    ? cleanRoot.households.filter((h) => h && typeof h === 'object')
+    : [];
+
+  const summary = {
+    app: String(cleanRoot.app || 'Miles & Poppy'),
+    exportedAt: cleanRoot.exportedAt ? String(cleanRoot.exportedAt) : '',
+    petCount: pets.length,
+    petNames: pets.map((p) => p.name),
+    vaccineCount: pets.reduce((sum, p) => sum + p.vaccines.length, 0),
+    preventativeCount: pets.reduce((sum, p) => sum + p.preventatives.length, 0),
+    visitCount: pets.reduce((sum, p) => sum + p.visits.length, 0),
+    expenseCount: pets.reduce((sum, p) => sum + p.expenses.length, 0),
+  };
+
+  return {
+    app: summary.app,
+    exportedAt: summary.exportedAt,
+    familyMembers,
+    households,
+    pets,
+    summary,
+  };
+}
+
+

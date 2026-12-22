@@ -173,6 +173,9 @@ export function renderSettingsView(store) {
           <button type="button" class="btn" data-action="export-json-backup">
             ${icon('download')} Download JSON Backup
           </button>
+          <button type="button" class="btn" data-action="open-modal" data-modal="import-json-backup" ${store.syncing ? 'disabled' : ''}>
+            ${icon('upload')} Restore JSON Backup
+          </button>
         </div>
       </section>
     </div>

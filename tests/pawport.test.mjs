@@ -25,6 +25,7 @@ import {
   getVaccinesForYearBucket,
   normalizeDaycarePack,
   normalizeStorageDate,
+  parseAndValidateBackup,
   parseISODate,
   syncDaycarePackToExpenses,
   toStoredLbs,
@@ -32,7 +33,7 @@ import {
 import { getPreventativesForSpecies, getVaccinesForSpecies } from '../js/catalog.js';
 import { createDemoData } from '../js/demo-data.js';
 import { generateQRSvg } from '../js/qr.js';
-import { resolveViewerPetPreference, sortPetsForViewer } from '../js/store.js';
+import { resolveViewerPetPreference, restoreFromJsonBackup, sortPetsForViewer, store } from '../js/store.js';
 import { TOUR_STEPS } from '../js/tour.js';
 
 test('escapeHtml neutralizes XSS payloads', () => {
@@ -391,6 +392,106 @@ test('buildRecurringMonthlyExpenses generates 11 monthly 2026 premiums and skips
   assert.equal(duplicateRun.created.length, 0);
   assert.equal(duplicateRun.skippedCount, 11);
 });
+
+test('parseAndValidateBackup validates payloads, strips unsafe keys, and sanitizes photo URLs', () => {
+  const raw = JSON.stringify({
+    app: 'Miles & Poppy',
+    exportedAt: '2026-12-22T12:00:00.000Z',
+    familyMembers: ['AJ', 'Meg', 'AJ'],
+    pets: [
+      {
+        id: 'pet_miles',
+        name: 'Miles',
+        species: 'Dog',
+        photoUrl: 'javascript:alert(1)',
+        _driveFileId: 'stale-id-should-strip',
+        vaccines: [{ id: 'v1', name: 'Rabies', dateGiven: '2026/01/01' }],
+        preventatives: [{ id: 'p1', name: 'Simparica Trio' }],
+      },
+      {
+        id: 'pet_poppy',
+        name: 'Poppy',
+        photoUrl: 'data:image/jpeg;base64,AAAA',
+        visits: [{ id: 'vis1', date: '2026/05/01' }],
+      },
+    ],
+  });
+
+  const parsed = parseAndValidateBackup(raw);
+  assert.equal(parsed.summary.petCount, 2);
+  assert.deepEqual(parsed.summary.petNames, ['Miles', 'Poppy']);
+  assert.equal(parsed.summary.vaccineCount, 1);
+  assert.equal(parsed.summary.preventativeCount, 1);
+  assert.equal(parsed.summary.visitCount, 1);
+  assert.deepEqual(parsed.familyMembers, ['AJ', 'Meg']);
+  assert.equal(parsed.pets[0].photoUrl, '');
+  assert.equal(parsed.pets[0]._driveFileId, undefined);
+  assert.equal(parsed.pets[1].photoUrl, 'data:image/jpeg;base64,AAAA');
+  assert.ok(Array.isArray(parsed.pets[0].expenses));
+
+  assert.throws(() => parseAndValidateBackup('not json'), /Invalid JSON/);
+  assert.throws(() => parseAndValidateBackup('{}'), /no pet profiles/i);
+  assert.throws(() => parseAndValidateBackup(JSON.stringify({ pets: [{ id: 'x' }] })), /missing a name/i);
+});
+
+test('restoreFromJsonBackup supports safe Merge, Replace, and enforces read-only household protection', async () => {
+  const prevState = {
+    mode: store.mode,
+    households: store.households,
+    pets: store.pets,
+    familyMembers: store.familyMembers,
+    activePetId: store.activePetId,
+  };
+
+  try {
+    store.mode = 'demo';
+    store.households = [
+      { id: 'hh_edit', name: 'Our Household', canEdit: true },
+      { id: 'hh_ro', name: 'ReadOnly Household', canEdit: false },
+    ];
+    store.familyMembers = ['AJ'];
+    store.pets = [
+      { id: 'pet_miles', householdId: 'hh_edit', householdName: 'Our Household', name: 'Miles', vaccines: [] },
+      { id: 'pet_extra', householdId: 'hh_edit', householdName: 'Our Household', name: 'Buddy', vaccines: [] },
+      { id: 'pet_ro', householdId: 'hh_ro', householdName: 'ReadOnly Household', name: 'Shadow', vaccines: [] },
+    ];
+    store.activePetId = 'pet_miles';
+
+    const backup = parseAndValidateBackup({
+      familyMembers: ['AJ', 'Meg'],
+      pets: [
+        { id: 'pet_miles', householdId: 'hh_edit', name: 'Miles', breed: 'Golden Mix', vaccines: [{ id: 'v1', name: 'Rabies' }] },
+        { id: 'pet_poppy', householdId: 'hh_edit', name: 'Poppy', species: 'Dog', vaccines: [] },
+        { id: 'pet_ro', householdId: 'hh_ro', name: 'Shadow', breed: 'Attempted Override' },
+      ],
+    });
+
+    // 1. Merge mode: updates Miles, adds Poppy, keeps Buddy untouched, skips read-only Shadow
+    const mergeRes = await restoreFromJsonBackup(backup, { mode: 'merge' });
+    assert.equal(mergeRes.updatedCount, 1);
+    assert.equal(mergeRes.addedCount, 1);
+    assert.equal(mergeRes.skippedReadOnlyCount, 1);
+    assert.equal(store.pets.length, 4);
+    assert.equal(store.pets.find((p) => p.id === 'pet_miles')?.breed, 'Golden Mix');
+    assert.ok(store.pets.find((p) => p.id === 'pet_extra'));
+    assert.equal(store.pets.find((p) => p.id === 'pet_ro')?.breed, undefined);
+    assert.ok(store.familyMembers.includes('Meg'));
+
+    // 2. Replace mode: replaces editable pets (removes Buddy), still preserves read-only Shadow
+    const replaceRes = await restoreFromJsonBackup(backup, { mode: 'replace' });
+    assert.equal(replaceRes.restoredCount, 2);
+    assert.equal(store.pets.length, 3);
+    assert.equal(store.pets.find((p) => p.id === 'pet_extra'), undefined);
+    assert.ok(store.pets.find((p) => p.id === 'pet_ro'));
+
+    // 3. Viewer-only user cannot restore
+    store.households = [{ id: 'hh_ro', name: 'ReadOnly Household', canEdit: false }];
+    await assert.rejects(() => restoreFromJsonBackup(backup, { mode: 'merge' }), /Read-only access/);
+  } finally {
+    Object.assign(store, prevState);
+  }
+});
+
 
 
 

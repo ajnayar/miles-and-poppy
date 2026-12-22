@@ -19,6 +19,7 @@ import {
   getEditableHouseholds,
   getHousehold,
   removePet,
+  restoreFromJsonBackup,
   savePet,
   store,
   updateHouseholdSettings,
@@ -29,6 +30,7 @@ import {
   escapeHtml,
   fromStoredLbs,
   normalizeDaycarePack,
+  parseAndValidateBackup,
   parseISODate,
   SHORT_MONTHS,
   syncDaycarePackToExpenses,
@@ -178,6 +180,9 @@ export function openModal(modalType, opts = {}, showToast = () => {}) {
   }
   if (modalType === 'install-pwa-guide') {
     return openInstallPWAModal(opts, showToast);
+  }
+  if (modalType === 'import-json-backup') {
+    return openImportBackupModal(showToast);
   }
   if (!pet) {
     showToast('Select a pet first.', true);
@@ -1871,3 +1876,144 @@ function openInstallPWAModal(opts = {}, showToast = () => {}) {
     if (typeof opts.onTriggerNativeInstall === 'function') opts.onTriggerNativeInstall();
   });
 }
+
+function openImportBackupModal(showToast) {
+  const editableHouseholds = getEditableHouseholds();
+  if (!editableHouseholds.length) {
+    showToast('Read-only access: only Editors can restore a JSON backup.', true);
+    return;
+  }
+
+  let validatedBackup = null;
+  const modeLabel = store.mode === 'drive' ? 'Live Google Drive' : 'Interactive Demo Mode';
+
+  const html = `
+    <form id="modal-form" class="dialog-form">
+      <div class="dialog-body">
+        <div class="form-grid">
+          <div class="field full">
+            <label for="backup-file-input">Select Miles &amp; Poppy JSON Backup *</label>
+            <input id="backup-file-input" name="backupFile" type="file" accept=".json,application/json" required>
+            <span class="field-hint">
+              Validated 100% locally in your browser before restoring into <strong>${escapeHtml(modeLabel)}</strong>.
+            </span>
+          </div>
+
+          <div id="backup-preview-box" class="field full" hidden></div>
+
+          <div class="field full">
+            <label for="backup-restore-mode">Restore Mode</label>
+            <select id="backup-restore-mode" name="restoreMode">
+              <option value="merge" selected>Merge &amp; Update (Recommended — updates matching pets &amp; adds missing pets without deleting others)</option>
+              <option value="replace">Replace Editable Pets (Overwrites pets in your editable household with this backup)</option>
+            </select>
+            <span class="field-hint">
+              Tip: Download a fresh JSON Backup first before running a full Replace restore.
+            </span>
+          </div>
+        </div>
+      </div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
+      <div class="dialog-footer">
+        <button type="button" class="btn" data-dialog-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="modal-submit-btn" disabled>
+          ${icon('upload')} OK · Restore Backup
+        </button>
+      </div>
+    </form>
+  `;
+
+  const dlg = showDialogHTML('Restore JSON Backup', html);
+  const fileInput = dlg.querySelector('#backup-file-input');
+  const previewBox = dlg.querySelector('#backup-preview-box');
+  const submitBtn = dlg.querySelector('#modal-submit-btn');
+
+  fileInput?.addEventListener('change', async () => {
+    clearDialogError(dlg);
+    validatedBackup = null;
+    if (previewBox) {
+      previewBox.hidden = true;
+      previewBox.innerHTML = '';
+    }
+    if (submitBtn) submitBtn.disabled = true;
+
+    const file = fileInput.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      validatedBackup = parseAndValidateBackup(text);
+      const { summary } = validatedBackup;
+      const exportedLabel = summary.exportedAt
+        ? new Date(summary.exportedAt).toLocaleString()
+        : 'Unknown date';
+
+      if (previewBox) {
+        previewBox.innerHTML = `
+          <div class="readiness-banner pass" style="margin:0; flex-direction:column; align-items:flex-start; gap:6px;">
+            <strong>Valid Backup Ready: ${summary.petCount} pet${summary.petCount === 1 ? '' : 's'} (${escapeHtml(summary.petNames.join(', '))})</strong>
+            <div style="font-size:0.84rem;">
+              Exported: ${escapeHtml(exportedLabel)} ·
+              ${summary.vaccineCount} vaccine${summary.vaccineCount === 1 ? '' : 's'} ·
+              ${summary.preventativeCount} preventative${summary.preventativeCount === 1 ? '' : 's'} ·
+              ${summary.visitCount} visit${summary.visitCount === 1 ? '' : 's'} ·
+              ${summary.expenseCount} expense${summary.expenseCount === 1 ? '' : 's'}
+            </div>
+          </div>
+        `;
+        previewBox.hidden = false;
+      }
+      if (submitBtn) submitBtn.disabled = false;
+    } catch (err) {
+      showDialogError(dlg, err?.message || 'Could not read or validate this JSON backup file.');
+    }
+  });
+
+  dlg.querySelector('#modal-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearDialogError(dlg);
+    if (!validatedBackup) {
+      showDialogError(dlg, 'Please choose a valid Miles & Poppy JSON backup file first.');
+      return;
+    }
+
+    const fd = new FormData(e.currentTarget);
+    const restoreMode = String(fd.get('restoreMode') || 'merge') === 'replace' ? 'replace' : 'merge';
+
+    if (
+      restoreMode === 'replace' &&
+      !window.confirm(
+        `Replace all pets in your editable household with the ${validatedBackup.summary.petCount} pet(s) from this backup? Existing editable pets not in this file will be removed.`
+      )
+    ) {
+      return;
+    }
+
+    const restoreBtn = () => {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${icon('upload')} OK · Restore Backup`;
+      }
+    };
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = store.mode === 'drive' ? 'Restoring to Google Drive…' : 'Restoring…';
+    }
+
+    try {
+      const res = await restoreFromJsonBackup(validatedBackup, { mode: restoreMode });
+      closeDialog();
+      const parts = [];
+      if (res.updatedCount) parts.push(`${res.updatedCount} updated`);
+      if (res.addedCount) parts.push(`${res.addedCount} added`);
+      if (res.skippedReadOnlyCount) parts.push(`${res.skippedReadOnlyCount} read-only skipped`);
+      showToast(
+        `Restored ${res.restoredCount} pet profile${res.restoredCount === 1 ? '' : 's'}${parts.length ? ` (${parts.join(', ')})` : ''}.`
+      );
+    } catch (err) {
+      restoreBtn();
+      showDialogError(dlg, err?.message || 'Could not restore JSON backup.');
+    }
+  });
+}
+
