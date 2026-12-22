@@ -1280,3 +1280,202 @@
   background: var(--terracotta-700);
   border-color: rgba(255, 255, 255, 0.25);
 }
+
+/* Settings Light / Dark Toggle Switch */
+
+.theme-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.pp-switch {
+  position: relative;
+  width: 58px;
+  height: 32px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--gold-100);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.pp-switch.is-on {
+  background: var(--navy-900);
+  border-color: var(--gold-400);
+}
+
+.pp-switch-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  color: var(--navy-900);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-xs);
+  transform: translateX(0);
+  transition: transform var(--transition-fast);
+}
+
+.pp-switch-thumb svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pp-switch.is-on .pp-switch-thumb {
+  transform: translateX(26px);
+  background: var(--gold-400);
+  color: #102031;
+}
+
+/* QR Code & Share PWA Layout */
+
+.qr-install-layout {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.qr-box {
+  width: 148px;
+  height: 148px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: #FFFFFF;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-xs);
+  flex-shrink: 0;
+}
+
+.qr-box svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-share-controls {
+  flex: 1;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.share-url-input {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+/* Interactive Spotlight Tour Overlay */
+
+.tour-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: auto;
+}
+
+.tour-click-shield {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+}
+
+.tour-spotlight-box {
+  position: fixed;
+  border-radius: var(--radius-lg);
+  border: 2.5px solid var(--gold-400);
+  box-shadow: 0 0 0 9999px rgba(10, 18, 28, 0.74), 0 0 24px rgba(206, 170, 98, 0.45);
+  pointer-events: none;
+  transition: top 220ms ease, left 220ms ease, width 220ms ease, height 220ms ease, opacity 180ms ease;
+}
+
+.tour-popover {
+  position: fixed;
+  z-index: 92;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--border-gold);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-passport);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: top 220ms ease, left 220ms ease;
+}
+
+.tour-popover-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-step-counter {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.tour-popover-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  line-height: 1.25;
+}
+
+.tour-popover-body {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.48;
+  color: var(--ink-secondary);
+}
+
+.tour-progress-dots {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.tour-progress-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.tour-progress-dot.done {
+  background: var(--sage-600);
+}
+
+.tour-progress-dot.active {
+  width: 20px;
+  border-radius: 999px;
+  background: var(--gold-500);
+}
+
+.tour-popover-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+

@@ -28,7 +28,9 @@ import {
 } from '../js/utils.js';
 import { getPreventativesForSpecies, getVaccinesForSpecies } from '../js/catalog.js';
 import { createDemoData } from '../js/demo-data.js';
+import { generateQRSvg } from '../js/qr.js';
 import { resolveViewerPetPreference, sortPetsForViewer } from '../js/store.js';
+import { TOUR_STEPS } from '../js/tour.js';
 
 test('escapeHtml neutralizes XSS payloads', () => {
   const dirty = `<img src=x onerror="alert('xss')">&`;
@@ -297,5 +299,21 @@ test('normalizeDaycarePack computes 10+1 free pack logged vs remaining counts cl
   assert.equal(done.remainingDays, 0);
   assert.equal(done.needsRenewal, true);
 });
+
+test('generateQRSvg produces valid self-contained SVG QR markup for app share URLs', () => {
+  const svg = generateQRSvg('https://ajnayar.github.io/miles-and-poppy/');
+  assert.ok(svg.startsWith('<svg viewBox="0 0 '));
+  assert.ok(svg.includes('<path d="M'));
+  assert.ok(svg.endsWith('</svg>'));
+});
+
+test('TOUR_STEPS covers all primary views and app features', () => {
+  assert.equal(TOUR_STEPS.length, 7);
+  const views = new Set(TOUR_STEPS.map((s) => s.view));
+  for (const v of ['overview', 'health', 'boarding', 'reminders', 'passport', 'settings']) {
+    assert.ok(views.has(v), `Expected Spotlight Tour to cover view "${v}"`);
+  }
+});
+
 
 

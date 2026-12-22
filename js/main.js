@@ -24,6 +24,7 @@ import {
   togglePinDocument,
   updateSettings,
 } from './store.js';
+import { endSpotlightTour, isTourActive, renderTourOverlay, startSpotlightTour } from './tour.js';
 import {
   buildICS,
   collectReminders,
@@ -39,7 +40,9 @@ import { openDocumentPreviewModal, openModal, showDialogError } from './views/mo
 import { renderOverviewView } from './views/overview.js';
 import { renderPassportView } from './views/passport.js';
 import { renderRemindersView } from './views/reminders.js';
-import { renderSettingsView } from './views/settings.js';
+import { getInstallShareUrl, renderSettingsView } from './views/settings.js';
+
+let deferredInstallPrompt = null;
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Family Hub', short: 'Hub', ic: 'home' },
@@ -220,6 +223,9 @@ function renderApp() {
                      </button>`
                   : ''
             }
+            <button type="button" class="btn btn-sm btn-ghost" data-action="start-tour" title="App Spotlight Tour">
+              ${icon('sparkles')} <span>Tour</span>
+            </button>
             <button type="button" class="btn btn-sm" data-action="nav" data-view="settings" title="Settings & Privacy">
               ${icon('settings')}
             </button>
@@ -249,6 +255,7 @@ function renderApp() {
       ).join('')}
     </nav>
   `;
+  if (isTourActive()) renderTourOverlay();
 }
 
 function attachGlobalListeners() {
@@ -667,6 +674,81 @@ function attachGlobalListeners() {
         return;
       }
 
+      if (action === 'toggle-theme') {
+        const cur = store.settings.theme || 'auto';
+        const sysDark =
+          typeof window !== 'undefined' &&
+          window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+        const currentlyDark = cur === 'dark' || (cur === 'auto' && sysDark);
+        const nextTheme = currentlyDark ? 'light' : 'dark';
+        updateSettings({ theme: nextTheme });
+        showToast(nextTheme === 'dark' ? 'Switched to Dark Mode.' : 'Switched to Light Mode.');
+        return;
+      }
+
+      if (action === 'copy-app-link') {
+        const url = document.getElementById('share-app-url')?.value || getInstallShareUrl();
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch {
+          const tmp = document.createElement('textarea');
+          tmp.value = url;
+          tmp.style.position = 'fixed';
+          tmp.style.opacity = '0';
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand('copy');
+          tmp.remove();
+        }
+        showToast('App link copied to clipboard!');
+        return;
+      }
+
+      if (action === 'share-app-link') {
+        const url = document.getElementById('share-app-url')?.value || getInstallShareUrl();
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: 'Miles & Poppy — Family Pet Passport',
+              text: 'Open and install our family Pet Passport app:',
+              url,
+            });
+            showToast('Shared app link.');
+            return;
+          } catch (err) {
+            if (err?.name === 'AbortError') return;
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('Link copied — paste in Messages or WhatsApp to share!');
+        } catch {
+          showToast('Copy the link shown above to share with family.');
+        }
+        return;
+      }
+
+      if (action === 'install-pwa') {
+        if (!deferredInstallPrompt) {
+          showToast('Use your browser menu → Add to Home Screen to install.');
+          return;
+        }
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice?.outcome === 'accepted') {
+          deferredInstallPrompt = null;
+          store.installPromptReady = false;
+          notify();
+          showToast('Miles & Poppy installed!');
+        }
+        return;
+      }
+
+      if (action === 'start-tour') {
+        startSpotlightTour(0, () => showToast('App Spotlight Tour finished!'));
+        return;
+      }
+
       if (action === 'signout-wipe') {
         if (
           !window.confirm(
@@ -675,6 +757,7 @@ function attachGlobalListeners() {
         ) {
           return;
         }
+        endSpotlightTour(false);
         await signOutAndWipe();
         showToast('Signed out and wiped all local cache.');
       }
@@ -769,6 +852,20 @@ function attachGlobalListeners() {
   window.addEventListener('offline', () => {
     store.isOffline = true;
     notify();
+  });
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    store.installPromptReady = true;
+    notify();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    store.installPromptReady = false;
+    notify();
+    showToast('Miles & Poppy installed on your device!');
   });
 }
 

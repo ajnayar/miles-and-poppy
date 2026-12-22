@@ -3,7 +3,28 @@
    ========================================================================== */
 
 import { icon } from '../icons.js';
+import { generateQRSvg } from '../qr.js';
 import { escapeHtml } from '../utils.js';
+
+export function getInstallShareUrl() {
+  if (
+    typeof window !== 'undefined' &&
+    window.location &&
+    /^https?:$/i.test(window.location.protocol)
+  ) {
+    return window.location.href.split('#')[0];
+  }
+  return 'https://ajnayar.github.io/miles-and-poppy/';
+}
+
+function isDarkModeEffective(theme) {
+  if (theme === 'dark') return true;
+  if (theme === 'light') return false;
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  return false;
+}
 
 export function renderSettingsView(store) {
   const { settings, pinnedDocsList, mode, user, lastSyncedAt } = store;
@@ -11,6 +32,9 @@ export function renderSettingsView(store) {
     (sum, d) => sum + Math.max(1, Math.round(Number(d.size || 0) / 1024)),
     0
   );
+  const isDark = isDarkModeEffective(settings.theme);
+  const shareUrl = getInstallShareUrl();
+  const qrSvg = generateQRSvg(shareUrl, 'QR code to open and install Miles & Poppy');
 
   return `
     <header class="page-header">
@@ -30,6 +54,35 @@ export function renderSettingsView(store) {
         </div>
 
         <div class="form-grid">
+          <div class="field full">
+            <div class="theme-switch-row">
+              <div>
+                <label for="theme-toggle-switch" style="margin:0;">Light / Dark Mode</label>
+                <span class="field-hint">${isDark ? 'Dark Mode (Slate Navy) active' : 'Light Mode (Warm Ivory) active'}${settings.theme === 'auto' ? ' · Auto-detect' : ''}</span>
+              </div>
+              <button
+                type="button"
+                id="theme-toggle-switch"
+                class="pp-switch ${isDark ? 'is-on' : ''}"
+                role="switch"
+                aria-checked="${isDark}"
+                data-action="toggle-theme"
+                aria-label="Toggle Light and Dark Mode"
+              >
+                <span class="pp-switch-thumb">${isDark ? icon('moon') : icon('sun')}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="set-theme">Theme Preset</label>
+            <select id="set-theme" data-setting="theme">
+              <option value="auto" ${settings.theme === 'auto' ? 'selected' : ''}>Automatic (System)</option>
+              <option value="light" ${settings.theme === 'light' ? 'selected' : ''}>Light (Warm Ivory)</option>
+              <option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Dark (Slate Navy)</option>
+            </select>
+          </div>
+
           <div class="field">
             <label for="set-weight-unit">Weight Unit</label>
             <select id="set-weight-unit" data-setting="weightUnit">
@@ -51,21 +104,12 @@ export function renderSettingsView(store) {
           </div>
 
           <div class="field">
-            <label for="set-date-format">Date Display Format (Saved as ISO yyyy/mm/dd)</label>
+            <label for="set-date-format">Date Display Format</label>
             <select id="set-date-format" data-setting="dateFormat">
               <option value="DMY_MMM" ${settings.dateFormat === 'DMY_MMM' ? 'selected' : ''}>DD/MMM/YYYY (21/Dec/2026 — Default)</option>
               <option value="ISO" ${settings.dateFormat === 'ISO' ? 'selected' : ''}>YYYY/MM/DD (2026/12/21 — ISO)</option>
               <option value="US" ${settings.dateFormat === 'US' ? 'selected' : ''}>MM/DD/YYYY (12/21/2026 — US)</option>
               <option value="EU" ${settings.dateFormat === 'EU' ? 'selected' : ''}>DD/MM/YYYY (21/12/2026 — Numeric)</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="set-theme">Theme</label>
-            <select id="set-theme" data-setting="theme">
-              <option value="auto" ${settings.theme === 'auto' ? 'selected' : ''}>Automatic (System)</option>
-              <option value="light" ${settings.theme === 'light' ? 'selected' : ''}>Light (Warm Ivory)</option>
-              <option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Dark (Slate Navy)</option>
             </select>
           </div>
 
@@ -124,6 +168,65 @@ export function renderSettingsView(store) {
                  </button>`
           }
         </div>
+      </section>
+    </div>
+
+    <div class="grid-2">
+      <section class="card" id="install-qr-card">
+        <div class="card-header">
+          <div>
+            <h2>Install PWA &amp; Family Share QR Code</h2>
+            <p class="card-subtitle">Scan with a phone camera or share the link to install Miles &amp; Poppy on family devices.</p>
+          </div>
+        </div>
+        <div class="qr-install-layout">
+          <div class="qr-box" id="qr-install-frame">${qrSvg}</div>
+          <div class="qr-share-controls">
+            <label for="share-app-url" class="p-label">App Install &amp; Share Link</label>
+            <input id="share-app-url" class="share-url-input" type="text" readonly value="${escapeHtml(shareUrl)}" aria-label="Shareable PWA app link">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" data-action="copy-app-link">
+                ${icon('copy')} Copy Link
+              </button>
+              <button type="button" class="btn btn-sm btn-primary" data-action="share-app-link">
+                ${icon('share')} Share App
+              </button>
+              ${
+                store.installPromptReady
+                  ? `<button type="button" class="btn btn-sm btn-sage" data-action="install-pwa">
+                       ${icon('download')} Install App
+                     </button>`
+                  : ''
+              }
+            </div>
+            <p class="field-hint" style="margin:0;">
+              <strong>iPhone/iPad:</strong> Open link in Safari → tap Share → <em>Add to Home Screen</em>.
+              <strong>Android:</strong> Tap <em>Install App</em> or browser menu → <em>Add to Home screen</em>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="tour-launch-card">
+        <div class="card-header">
+          <div>
+            <h2>App Spotlight Tour</h2>
+            <p class="card-subtitle">Take a 7-step interactive guided tour highlighting every feature in Miles &amp; Poppy.</p>
+          </div>
+        </div>
+        <div class="record-list" style="margin-bottom:14px;">
+          <div class="record-row">
+            <div class="record-row-main">
+              <strong>Interactive Feature Walkthrough</strong>
+              <span class="field-hint">
+                Covers the Family Hub carousel &amp; blinking alerts, Primary Vet card, Health Hub yearly tabs, Daycare 10+1 Check-In Counter, Reminders, Pet Passport &amp; Vault, and Settings.
+              </span>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary" data-action="start-tour">
+          ${icon('sparkles')} Start App Spotlight Tour
+        </button>
       </section>
     </div>
 
