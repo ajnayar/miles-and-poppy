@@ -250,6 +250,9 @@ export async function bootStore() {
     store.lastSyncedAt = cachedDrive.syncedAt || null;
     store.activePetId = store.pets[0]?.id || null;
     notify();
+    if (!store.isOffline && hasActiveToken()) {
+      syncFromGoogleDrive(false).catch(() => {});
+    }
     return;
   }
 

@@ -76,7 +76,14 @@ export function renderFinanceView(store) {
         <div class="eyebrow">${escapeHtml(ownersText)} · ${editable ? 'Editor' : 'View-Only'}</div>
         <h1>${escapeHtml(pet.name)}’s Finance &amp; Insurance</h1>
       </div>
-      <div class="page-header-actions">
+      <div class="page-header-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
+        ${
+          store.mode === 'drive'
+            ? `<button type="button" class="btn" data-action="sync-drive" ${store.syncing ? 'disabled' : ''}>
+                 ${icon('refresh')} ${store.syncing ? 'Syncing…' : 'Sync Drive'}
+               </button>`
+            : ''
+        }
         ${
           editable
             ? `<button type="button" class="btn btn-primary" data-action="open-modal" data-modal="expense-form">
