@@ -179,13 +179,13 @@ export function openModal(modalType, opts = {}, showToast = () => {}) {
 
   switch (modalType) {
     case 'vaccine-form':
-      return openVaccineModal(pet, showToast);
+      return openVaccineModal(pet, showToast, opts.existingId || null);
     case 'preventative-form':
       return openPreventativeModal(pet, showToast);
     case 'med-form':
       return openMedModal(pet, showToast);
     case 'vet-form':
-      return openVetModal(pet, showToast);
+      return openVetModal(pet, showToast, opts.existingId || null);
     case 'visit-form':
       return openVisitModal(pet, showToast);
     case 'expense-form':
@@ -500,7 +500,16 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
   });
 }
 
-function openSimpleListModal(title, fieldsHtml, onBuildItem, pet, listKey, showToast, afterRender = null) {
+function openSimpleListModal(
+  title,
+  fieldsHtml,
+  onBuildItem,
+  pet,
+  listKey,
+  showToast,
+  afterRender = null,
+  existingId = null
+) {
   const html = `
     <form id="modal-form" class="dialog-form">
       <div class="dialog-body"><div class="form-grid">${fieldsHtml}</div></div>
@@ -532,12 +541,16 @@ function openSimpleListModal(title, fieldsHtml, onBuildItem, pet, listKey, showT
     try {
       const fd = new FormData(e.currentTarget);
       const item = onBuildItem(fd);
+      const existingList = pet[listKey] || [];
+      const nextList = existingId
+        ? existingList.map((entry) => (entry.id === existingId ? item : entry))
+        : [...existingList, item];
       await savePet({
         ...pet,
-        [listKey]: [...(pet[listKey] || []), item],
+        [listKey]: nextList,
       });
       closeDialog();
-      showToast('Record saved — Pet Passport auto-updated.');
+      showToast(existingId ? 'Record updated — Pet Passport synced.' : 'Record saved — Pet Passport auto-updated.');
     } catch (err) {
       restoreBtn();
       showDialogError(dlg, err?.message || 'Could not save record.');
@@ -545,13 +558,16 @@ function openSimpleListModal(title, fieldsHtml, onBuildItem, pet, listKey, showT
   });
 }
 
-function openVaccineModal(pet, showToast) {
+function openVaccineModal(pet, showToast, existingId = null) {
   const species = pet.species || 'Dog';
   const catalog = getVaccinesForSpecies(species);
   const allBrands = Array.from(new Set(catalog.flatMap((c) => c.brands || [])));
+  const existing = existingId ? (pet.vaccines || []).find((v) => v.id === existingId) : null;
 
   openSimpleListModal(
-    `Log ${species} Vaccination — ${pet.name}`,
+    existing
+      ? `Edit ${species} Vaccination — ${pet.name}`
+      : `Log ${species} Vaccination — ${pet.name}`,
     `
       <div class="field full">
         <label>Quick-Select ${escapeHtml(species)} Vaccine (tap a pill or type below)</label>
@@ -559,7 +575,7 @@ function openVaccineModal(pet, showToast) {
           ${catalog
             .map(
               (v, idx) => `
-              <button type="button" class="quick-pill" data-catalog-idx="${idx}">
+              <button type="button" class="quick-pill ${existing?.name === v.name ? 'selected' : ''}" data-catalog-idx="${idx}">
                 ${escapeHtml(v.short)}
               </button>`
             )
@@ -569,7 +585,7 @@ function openVaccineModal(pet, showToast) {
 
       <div class="field full">
         <label for="vac-name">Vaccine Name *</label>
-        <input id="vac-name" name="name" required list="vac-name-list" placeholder="e.g., DAPP / DHPP (5-Way), Rabies, Bordetella…">
+        <input id="vac-name" name="name" required list="vac-name-list" value="${escapeHtml(existing?.name || '')}" placeholder="e.g., DAPP / DHPP (5-Way), Rabies, Bordetella…">
         <datalist id="vac-name-list">
           ${catalog.map((v) => `<option value="${escapeHtml(v.name)}"></option>`).join('')}
         </datalist>
@@ -579,14 +595,14 @@ function openVaccineModal(pet, showToast) {
         <label for="vac-stage">Dose / Series Stage (optional)</label>
         <select id="vac-stage" name="doseStage">
           ${VACCINE_DOSE_STAGES.map(
-            (st) => `<option value="${escapeHtml(st)}">${escapeHtml(st || '— Select stage (optional) —')}</option>`
+            (st) => `<option value="${escapeHtml(st)}" ${(existing?.doseStage || '') === st ? 'selected' : ''}>${escapeHtml(st || '— Select stage (optional) —')}</option>`
           ).join('')}
         </select>
       </div>
 
       <div class="field">
         <label for="vac-brand">Manufacturer / Product / Formulation</label>
-        <input id="vac-brand" name="brand" list="vac-brand-list" placeholder="e.g., Zoetis — CDV-CAV2-CPIV-CPV MLV">
+        <input id="vac-brand" name="brand" list="vac-brand-list" value="${escapeHtml(existing?.brand || '')}" placeholder="e.g., Zoetis — CDV-CAV2-CPIV-CPV MLV">
         <datalist id="vac-brand-list">
           ${allBrands.map((b) => `<option value="${escapeHtml(b)}"></option>`).join('')}
         </datalist>
@@ -594,33 +610,33 @@ function openVaccineModal(pet, showToast) {
 
       <div class="field full">
         <label>Date Given * (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('dateGiven', todayISO(), { required: true, minYear: 2010, maxYear: 2030 })}
+        ${renderDateDropdown('dateGiven', existing?.dateGiven || todayISO(), { required: true, minYear: 2010, maxYear: 2030 })}
       </div>
 
       <div class="field full">
         <label>Next Due Date — Optional (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('nextDueDate', '', { required: false, minYear: 2020, maxYear: 2036 })}
+        ${renderDateDropdown('nextDueDate', existing?.nextDueDate || '', { required: false, minYear: 2020, maxYear: 2036 })}
         <span class="field-hint">Optional: leave blank for completed puppy/kitten series shots or one-time vaccines. Saved in ISO <code>yyyy/mm/dd</code>.</span>
       </div>
 
       <div class="field">
         <label for="vac-lot">Lot / Batch Number</label>
-        <input id="vac-lot" name="lotNumber" placeholder="Optional">
+        <input id="vac-lot" name="lotNumber" value="${escapeHtml(existing?.lotNumber || '')}" placeholder="Optional">
       </div>
       <div class="field">
         <label for="vac-clinic">Administering Vet / Rescue / Clinic</label>
-        <input id="vac-clinic" name="vetClinic" value="${escapeHtml(pet.vets?.[0]?.clinic || '')}">
+        <input id="vac-clinic" name="vetClinic" value="${escapeHtml(existing ? (existing.vetClinic || '') : (pet.vets?.[0]?.clinic || ''))}">
       </div>
       <div class="field full">
         <label for="vac-notes">Notes</label>
-        <textarea id="vac-notes" name="notes" placeholder="e.g., Given at 3 months old by rescue"></textarea>
+        <textarea id="vac-notes" name="notes" placeholder="e.g., Given at 3 months old by rescue">${escapeHtml(existing?.notes || '')}</textarea>
       </div>
     `,
     (fd) => {
       const dateGiven = readDateDropdown(fd, 'dateGiven', 'Date Given', true);
       const nextDueDate = readDateDropdown(fd, 'nextDueDate', 'Next Due Date', false);
       return {
-        id: uid('vac'),
+        id: existing ? existing.id : uid('vac'),
         name: String(fd.get('name')).trim(),
         doseStage: String(fd.get('doseStage') || '').trim(),
         dateGiven,
@@ -658,7 +674,8 @@ function openVaccineModal(pet, showToast) {
           }
         }
       });
-    }
+    },
+    existing?.id || null
   );
 }
 
@@ -780,20 +797,24 @@ function openMedModal(pet, showToast) {
   );
 }
 
-function openVetModal(pet, showToast) {
+function openVetModal(pet, showToast, existingId = null) {
+  const existing = existingId ? (pet.vets || []).find((v) => v.id === existingId) : null;
+  const roles = ['Primary Vet', '24/7 Emergency', 'Specialist', 'Travel Accredited Vet'];
   openSimpleListModal(
-    `Add Veterinarian / Clinic`,
+    existing ? `Edit Veterinarian / Clinic` : `Add Veterinarian / Clinic`,
     `
-      <div class="field"><label>Role</label><select name="role"><option>Primary Vet</option><option>24/7 Emergency</option><option>Specialist</option><option>Travel Accredited Vet</option></select></div>
-      <div class="field"><label>Clinic Name *</label><input name="clinic" required></div>
-      <div class="field"><label>Doctor / Contact Name</label><input name="name"></div>
-      <div class="field"><label>Phone *</label><input name="phone" required placeholder="+1 (555) 123-4567"></div>
-      <div class="field full"><label>Address</label><input name="address"></div>
-      <div class="field full"><label>Hours</label><input name="hours" placeholder="Mon–Sat 8 AM – 6 PM"></div>
-      <div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
+      <div class="field"><label>Role</label><select name="role">${roles
+        .map((r) => `<option ${(existing?.role || 'Primary Vet') === r ? 'selected' : ''}>${r}</option>`)
+        .join('')}</select></div>
+      <div class="field"><label>Clinic Name *</label><input name="clinic" required value="${escapeHtml(existing?.clinic || '')}"></div>
+      <div class="field"><label>Doctor / Contact Name</label><input name="name" value="${escapeHtml(existing?.name || '')}"></div>
+      <div class="field"><label>Phone *</label><input name="phone" required value="${escapeHtml(existing?.phone || '')}" placeholder="+1 (555) 123-4567"></div>
+      <div class="field full"><label>Address</label><input name="address" value="${escapeHtml(existing?.address || '')}"></div>
+      <div class="field full"><label>Hours</label><input name="hours" value="${escapeHtml(existing?.hours || '')}" placeholder="Mon–Sat 8 AM – 6 PM"></div>
+      <div class="field full"><label>Notes</label><textarea name="notes">${escapeHtml(existing?.notes || '')}</textarea></div>
     `,
     (fd) => ({
-      id: uid('vet'),
+      id: existing ? existing.id : uid('vet'),
       role: String(fd.get('role')),
       clinic: String(fd.get('clinic')).trim(),
       name: String(fd.get('name') || '').trim(),
@@ -804,7 +825,9 @@ function openVetModal(pet, showToast) {
     }),
     pet,
     'vets',
-    showToast
+    showToast,
+    null,
+    existing?.id || null
   );
 }
 

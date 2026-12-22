@@ -12,16 +12,20 @@ import {
   evaluateBoardingReadiness,
   formatAge,
   formatDate,
+  formatDateDash,
   formatWeight,
   fromStoredLbs,
   getDueStatus,
   getEffectivePassportId,
+  getOtherVaccineClinics,
+  getSummaryVaccines,
   normalizeStorageDate,
   parseISODate,
   toStoredLbs,
 } from '../js/utils.js';
 import { getPreventativesForSpecies, getVaccinesForSpecies } from '../js/catalog.js';
 import { createDemoData } from '../js/demo-data.js';
+import { resolveViewerPetPreference, sortPetsForViewer } from '../js/store.js';
 
 test('escapeHtml neutralizes XSS payloads', () => {
   const dirty = `<img src=x onerror="alert('xss')">&`;
@@ -148,3 +152,66 @@ test('buildPassportMRZ and getEffectivePassportId work cleanly', () => {
   });
   assert.equal(autoId, 'MP-MILES-2023-9201');
 });
+
+test('formatDateDash formats ISO dates as dd-mmm-yyyy', () => {
+  assert.equal(formatDateDash('2026/01/05'), '05-Jan-2026');
+  assert.equal(formatDateDash('2027-11-22'), '22-Nov-2027');
+  assert.equal(formatDateDash(''), '—');
+});
+
+test('viewer preference defaults Miles for Meg/Ajay and Poppy for Priya/Binoy/Zoya', () => {
+  const pets = [
+    { id: 'pet_miles', name: 'Miles', featuredOrder: 1, owners: ['Ajay', 'Meg'] },
+    { id: 'pet_poppy', name: 'Poppy', featuredOrder: 2, owners: ['Priya', 'Binoy', 'Zoya'] },
+  ];
+  assert.equal(resolveViewerPetPreference({ email: 'ajnayar@gmail.com' }), 'miles');
+  assert.equal(resolveViewerPetPreference(null, 'Meg'), 'miles');
+  assert.equal(resolveViewerPetPreference(null, 'Priya'), 'poppy');
+  assert.equal(resolveViewerPetPreference(null, 'Binoy'), 'poppy');
+  assert.equal(resolveViewerPetPreference(null, 'Zoya'), 'poppy');
+
+  const forMeg = sortPetsForViewer(pets, null, [], 'Meg');
+  assert.equal(forMeg[0].name, 'Miles');
+
+  const forZoya = sortPetsForViewer(pets, null, [], 'Zoya');
+  assert.equal(forZoya[0].name, 'Poppy');
+  assert.equal(forZoya[1].name, 'Miles');
+});
+
+test('getSummaryVaccines prioritizes latest active core shots and getOtherVaccineClinics derives additional hospitals', () => {
+  const pet = {
+    vets: [{ id: 'v1', role: 'Primary Vet', clinic: 'Oakridge Animal Hospital' }],
+    vaccines: [
+      {
+        id: 'vac_1',
+        name: 'Rabies (1-Year)',
+        dateGiven: '2024/05/01',
+        nextDueDate: '2025/05/01',
+        vetClinic: 'Happy Tails Rescue',
+      },
+      {
+        id: 'vac_2',
+        name: 'Rabies (3-Year)',
+        dateGiven: '2025/05/01',
+        nextDueDate: '2028/05/01',
+        vetClinic: 'Oakridge Animal Hospital',
+      },
+      {
+        id: 'vac_3',
+        name: 'Bordetella (Oral)',
+        dateGiven: '2026/02/01',
+        nextDueDate: '2027/02/01',
+        vetClinic: 'City Pet urgent Care',
+      },
+    ],
+  };
+
+  const summary = getSummaryVaccines(pet);
+  assert.equal(summary.length, 2);
+  const rabies = summary.find((v) => v._family === 'rabies');
+  assert.equal(rabies.id, 'vac_2');
+
+  const others = getOtherVaccineClinics(pet);
+  assert.deepEqual(others, ['Happy Tails Rescue', 'City Pet urgent Care']);
+});
+

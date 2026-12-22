@@ -34,6 +34,7 @@ const DEFAULT_SETTINGS = {
   currency: 'USD',
   dateFormat: 'DMY_MMM', // 'DMY_MMM' (dd/mmm/yyyy) | 'US' | 'EU' | 'ISO'
   theme: 'auto', // 'auto' | 'light' | 'dark'
+  deviceOwner: '', // '' (Auto) | 'Ajay' | 'Meg' | 'Priya' | 'Binoy' | 'Zoya' | custom
   googleClientId: '',
   rootFolderName: 'Family-Pet-Hub',
 };
@@ -67,6 +68,56 @@ export function sortPetsForDisplay(pets) {
   });
 }
 
+/**
+ * Determine which pet should be selected by default based on whose phone/account opens the app:
+ * - Meg / Ajay -> Miles
+ * - Priya / Binoy / Zoya -> Poppy
+ */
+export function resolveViewerPetPreference(user = null, deviceOwner = '') {
+  const source = String(deviceOwner || `${user?.name || ''} ${user?.email || ''}`).toLowerCase();
+  if (!source.trim()) return null;
+  if (/\b(meg|meghan|ajay|ajnayar)\b/.test(source) || source.includes('ajnayar')) {
+    return 'miles';
+  }
+  if (/\b(priya|binoy|zoya)\b/.test(source)) {
+    return 'poppy';
+  }
+  return null;
+}
+
+/**
+ * Order pets so the viewer's default pet appears FIRST (index 0) and receives the default selection box.
+ */
+export function sortPetsForViewer(pets, user = null, households = [], deviceOwner = '') {
+  const base = sortPetsForDisplay(pets);
+  if (base.length <= 1) return base;
+
+  const prefPetSlug = resolveViewerPetPreference(user, deviceOwner);
+  let targetIdx = -1;
+
+  if (prefPetSlug) {
+    targetIdx = base.findIndex((p) => (p.name || '').toLowerCase().includes(prefPetSlug));
+  }
+
+  if (targetIdx < 0 && (user?.name || deviceOwner)) {
+    const needle = String(deviceOwner || user?.name || '').trim().toLowerCase();
+    targetIdx = base.findIndex((p) =>
+      (p.owners || []).some((o) => {
+        const ol = String(o).toLowerCase();
+        return ol === needle || (needle && (ol.includes(needle) || needle.includes(ol)));
+      })
+    );
+  }
+
+  if (targetIdx < 0 && Array.isArray(households) && households.length) {
+    const editableIds = new Set(households.filter((h) => h.canEdit).map((h) => h.id));
+    targetIdx = base.findIndex((p) => editableIds.has(p.householdId));
+  }
+
+  if (targetIdx <= 0) return base;
+  return [base[targetIdx], ...base.slice(0, targetIdx), ...base.slice(targetIdx + 1)];
+}
+
 export const store = {
   /** @type {'auth' | 'demo' | 'drive'} */
   mode: 'auth',
@@ -77,11 +128,12 @@ export const store = {
   rootFolderId: null,
   familyFileId: null,
   activePetId: null,
-  activeView: 'overview', // overview | passport | health | boarding | reminders | settings
-  healthSubTab: 'vaccines', // vaccines | vets | visits | expenses
+  activeView: 'overview', // overview | health | boarding | reminders | passport | settings
+  healthSubTab: 'summary', // summary | records
+  recordsSection: 'all', // all | vaccines | visits | expenses
   passportSubTab: 'booklet', // booklet | travel | vault
   boardingSubTab: 'readiness', // readiness | directory | care
-  remindersFilter: 'all', // all | owner name
+  remindersFilter: 'all', // all | pet id
   settings: loadSavedSettings(),
   pinnedDocIds: new Set(),
   pinnedDocsList: [],
@@ -123,6 +175,10 @@ export function updateSettings(partial) {
     // ignore
   }
   applyTheme(store.settings.theme);
+  if ('deviceOwner' in partial && store.pets.length) {
+    store.pets = sortPetsForViewer(store.pets, store.user, store.households, store.settings.deviceOwner);
+    store.activePetId = store.pets[0]?.id || null;
+  }
   notify();
 }
 
@@ -178,7 +234,12 @@ export async function bootStore() {
     store.mode = 'drive';
     store.user = cachedDrive.user || { name: 'Family Member (Offline Cache)', email: '' };
     store.households = cachedDrive.households || [];
-    store.pets = sortPetsForDisplay(cachedDrive.pets || []);
+    store.pets = sortPetsForViewer(
+      cachedDrive.pets || [],
+      store.user,
+      store.households,
+      store.settings.deviceOwner
+    );
     store.familyMembers = cachedDrive.familyMembers || [];
     store.rootFolderId = cachedDrive.rootFolderId || null;
     store.familyFileId = cachedDrive.familyFileId || null;
@@ -205,12 +266,12 @@ export async function enterDemoMode(reset = false) {
   store.demoRoleSim = 'owner';
   store.user = { name: 'Demo Mode', email: 'demo@example.com' };
   store.households = snap.households;
-  store.pets = sortPetsForDisplay(snap.pets);
   store.familyMembers = snap.familyMembers || ['Owner 1', 'Owner 2', 'Family Member'];
+  applyDemoRoleSim('owner');
+  store.pets = sortPetsForViewer(snap.pets, store.user, store.households, store.settings.deviceOwner);
   store.activePetId = store.pets[0]?.id || null;
   store.activeView = 'overview';
   store.lastSyncedAt = new Date().toISOString();
-  applyDemoRoleSim('owner');
   notify();
 }
 
@@ -267,7 +328,7 @@ export async function syncFromGoogleDrive(forceConsent = false) {
     store.familyFileId = res.familyFileId || null;
     store.familyMembers = res.familyMembers || [];
     store.households = res.households;
-    store.pets = sortPetsForDisplay(res.pets);
+    store.pets = sortPetsForViewer(res.pets, store.user, store.households, store.settings.deviceOwner);
     store.lastSyncedAt = new Date().toISOString();
     if (!store.pets.find((p) => p.id === store.activePetId)) {
       store.activePetId = store.pets[0]?.id || null;
@@ -353,15 +414,10 @@ export async function savePet(updatedPet) {
   }
 
   const idx = store.pets.findIndex((p) => p.id === normalized.id);
-  if (idx >= 0) {
-    store.pets = sortPetsForDisplay([
-      ...store.pets.slice(0, idx),
-      normalized,
-      ...store.pets.slice(idx + 1),
-    ]);
-  } else {
-    store.pets = sortPetsForDisplay([...store.pets, normalized]);
-  }
+  const nextRaw = idx >= 0
+    ? [...store.pets.slice(0, idx), normalized, ...store.pets.slice(idx + 1)]
+    : [...store.pets, normalized];
+  store.pets = sortPetsForViewer(nextRaw, store.user, store.households, store.settings.deviceOwner);
   store.activePetId = normalized.id;
   store.lastSyncedAt = nowIso;
   await persistActiveSnapshot();

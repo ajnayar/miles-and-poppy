@@ -68,6 +68,19 @@ export function renderSettingsView(store) {
               <option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Dark (Slate Navy)</option>
             </select>
           </div>
+
+          <div class="field full">
+            <label for="set-device-owner">This Mobile / Device Belongs To (Default Pet Box)</label>
+            <select id="set-device-owner" data-setting="deviceOwner">
+              <option value="" ${!settings.deviceOwner ? 'selected' : ''}>Auto-Detect from Signed-In Google Account</option>
+              <option value="Ajay" ${settings.deviceOwner === 'Ajay' ? 'selected' : ''}>Ajay (Defaults to Miles first)</option>
+              <option value="Meg" ${settings.deviceOwner === 'Meg' ? 'selected' : ''}>Meg (Defaults to Miles first)</option>
+              <option value="Priya" ${settings.deviceOwner === 'Priya' ? 'selected' : ''}>Priya (Defaults to Poppy first)</option>
+              <option value="Binoy" ${settings.deviceOwner === 'Binoy' ? 'selected' : ''}>Binoy (Defaults to Poppy first)</option>
+              <option value="Zoya" ${settings.deviceOwner === 'Zoya' ? 'selected' : ''}>Zoya (Defaults to Poppy first)</option>
+            </select>
+            <span class="field-hint">Auto-selects Miles on Ajay or Meg’s phone, and Poppy on Priya, Binoy, or Zoya’s phone.</span>
+          </div>
         </div>
       </section>
 

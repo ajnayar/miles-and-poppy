@@ -4,22 +4,27 @@
    ========================================================================== */
 
 import { icon } from '../icons.js';
-import { getEditableHouseholds } from '../store.js';
+import { getActivePet, getEditableHouseholds, sortPetsForViewer } from '../store.js';
 import {
   collectReminders,
   escapeHtml,
   formatAge,
-  formatDate,
 } from '../utils.js';
 
-function getPetAlertSummary(pet) {
+function getPetPendingAlert(pet) {
   const rems = collectReminders([pet]);
-  if (!rems.length) return null;
-  const overdue = rems.filter((r) => r.status.code === 'overdue').length;
-  const soon = rems.filter((r) => r.status.code === 'soon').length;
-  if (overdue > 0) return { label: `${overdue} overdue`, badgeClass: 'badge-danger' };
-  if (soon > 0) return { label: `${soon} due soon`, badgeClass: 'badge-warn' };
-  return { label: 'All current', badgeClass: 'badge-ok' };
+  const overdue = rems.filter((r) => r.status.code === 'overdue');
+  const soon = rems.filter((r) => r.status.code === 'soon');
+  if (!overdue.length && !soon.length) return null;
+  const parts = [];
+  if (overdue.length) parts.push(`${overdue.length} overdue`);
+  if (soon.length) parts.push(`${soon.length} due soon`);
+  const topTitle = (overdue[0] || soon[0])?.title || 'Action pending';
+  return {
+    count: overdue.length + soon.length,
+    urgent: overdue.length > 0,
+    summary: `${parts.join(', ')} — ${topTitle}`,
+  };
 }
 
 function hasCustomPhoto(pet) {
@@ -28,11 +33,12 @@ function hasCustomPhoto(pet) {
 }
 
 export function renderOverviewView(store) {
-  const { pets, settings } = store;
+  const { settings, user, households } = store;
+  const pets = sortPetsForViewer(store.pets, user, households, settings.deviceOwner);
+  const activePet = getActivePet() || pets[0] || null;
   const editableHouseholds = getEditableHouseholds();
   const canAdd = editableHouseholds.length > 0;
-  const allReminders = collectReminders(pets);
-  const urgentReminders = allReminders.filter((r) => r.days !== null && r.days <= 14);
+  const activeIdx = Math.max(0, pets.findIndex((p) => p.id === activePet?.id));
 
   return `
     <header class="page-header">
@@ -40,10 +46,19 @@ export function renderOverviewView(store) {
         <div class="eyebrow">Family Pet Hub</div>
         <h1>Miles &amp; Poppy</h1>
         <p class="secondary" style="margin-top:4px;">
-          Tap a pet to open their auto-generated Passport, Health Hub, Boarding &amp; Care Guide.
+          Tap the highlighted pet again to open their Health Hub, or slide to the next pet.
         </p>
       </div>
       <div class="page-header-actions">
+        <label for="hub-device-owner" class="sr-only">Phone Owner Default Pet</label>
+        <select id="hub-device-owner" class="pet-switcher-select" data-setting="deviceOwner" aria-label="Default pet for this phone" title="Choose whose phone this is (defaults Miles vs Poppy)">
+          <option value="" ${!settings.deviceOwner ? 'selected' : ''}>Phone: Auto-Detect</option>
+          <option value="Ajay" ${settings.deviceOwner === 'Ajay' ? 'selected' : ''}>Ajay (Default: Miles)</option>
+          <option value="Meg" ${settings.deviceOwner === 'Meg' ? 'selected' : ''}>Meg (Default: Miles)</option>
+          <option value="Priya" ${settings.deviceOwner === 'Priya' ? 'selected' : ''}>Priya (Default: Poppy)</option>
+          <option value="Binoy" ${settings.deviceOwner === 'Binoy' ? 'selected' : ''}>Binoy (Default: Poppy)</option>
+          <option value="Zoya" ${settings.deviceOwner === 'Zoya' ? 'selected' : ''}>Zoya (Default: Poppy)</option>
+        </select>
         ${
           canAdd
             ? `<button type="button" class="btn btn-primary" data-action="open-modal" data-modal="pet-form">
@@ -99,67 +114,136 @@ export function renderOverviewView(store) {
 
     ${
       pets.length
-        ? `<section class="pet-photo-grid" aria-label="Family pets">
-             ${pets
-               .map((pet) => {
-                 const alert = getPetAlertSummary(pet);
-                 const photoReady = hasCustomPhoto(pet);
-                 const initial = (pet.name || 'P').trim().charAt(0).toUpperCase();
-                 const owners = Array.isArray(pet.owners) && pet.owners.length ? pet.owners : [];
-                 const age = formatAge(pet.dob);
-                 const subParts = [
-                   pet.breed || pet.species || 'Dog',
-                   age !== '—' ? age : '',
-                 ].filter(Boolean);
+        ? `<section class="pet-carousel-section" aria-label="Family pets selector">
+             ${
+               pets.length > 1
+                 ? `<div class="pet-carousel-toolbar">
+                      <span class="secondary" style="font-size:0.85rem;">
+                        Selected: <strong>${escapeHtml(activePet?.name || '')}</strong> (${activeIdx + 1} of ${pets.length}) — tap card again to open Health Hub
+                      </span>
+                      <div class="pet-carousel-arrows">
+                        <button type="button" class="btn btn-icon btn-sm" data-action="carousel-step" data-dir="-1" aria-label="Previous pet">
+                          ${icon('chevronLeft')}
+                        </button>
+                        <button type="button" class="btn btn-icon btn-sm" data-action="carousel-step" data-dir="1" aria-label="Next pet">
+                          ${icon('chevronRight')}
+                        </button>
+                      </div>
+                    </div>`
+                 : ''
+             }
 
-                 return `
-                   <button
-                     type="button"
-                     class="pet-photo-card"
-                     data-action="select-pet-view"
-                     data-pet-id="${escapeHtml(pet.id)}"
-                     data-view="passport"
-                     aria-label="Open ${escapeHtml(pet.name)}'s profile and passport"
-                   >
-                     <div class="pet-photo-media">
-                       ${
-                         photoReady
-                           ? `<img class="pet-hero-img" src="${escapeHtml(pet.photoUrl)}" alt="Photo of ${escapeHtml(pet.name)}">`
-                           : `<div class="pet-photo-placeholder">
-                                <div class="pet-photo-monogram">${escapeHtml(initial)}</div>
-                                <span class="pet-photo-placeholder-hint">Tap to open &amp; add photo</span>
-                              </div>`
-                       }
-                       ${
-                         alert
-                           ? `<span class="badge ${alert.badgeClass} pet-photo-status">${escapeHtml(alert.label)}</span>`
-                           : ''
-                       }
-                     </div>
+             <div class="pet-carousel" id="pet-carousel" role="list">
+               ${pets
+                 .map((pet) => {
+                   const isSelected = activePet?.id === pet.id;
+                   const alert = getPetPendingAlert(pet);
+                   const photoReady = hasCustomPhoto(pet);
+                   const initial = (pet.name || 'P').trim().charAt(0).toUpperCase();
+                   const owners = Array.isArray(pet.owners) && pet.owners.length ? pet.owners : [];
+                   const age = formatAge(pet.dob);
+                   const subParts = [
+                     pet.breed || pet.species || 'Dog',
+                     age !== '—' ? age : '',
+                   ].filter(Boolean);
 
-                     <div class="pet-photo-body">
-                       <div class="pet-photo-title-row">
-                         <span class="pet-photo-name">${escapeHtml(pet.name)}</span>
-                         <span class="badge badge-gold">Open &rarr;</span>
-                       </div>
-                       <div class="pet-photo-sub">
-                         ${escapeHtml(subParts.join(' · ') || 'Tap to add breed, birthday & medical details')}
-                       </div>
-                       <div class="pet-photo-owners">
-                         <span class="pet-photo-owners-label">Owners</span>
+                   return `
+                     <article
+                       role="listitem"
+                       class="pet-photo-card ${isSelected ? 'is-selected' : ''}"
+                       data-pet-card="${escapeHtml(pet.id)}"
+                     >
+                       <div class="pet-photo-media">
+                         <button
+                           type="button"
+                           class="pet-photo-hit"
+                           data-action="select-or-open-pet"
+                           data-pet-id="${escapeHtml(pet.id)}"
+                           aria-pressed="${isSelected}"
+                           aria-label="${
+                             isSelected
+                               ? `Open ${escapeHtml(pet.name)}'s Health Hub`
+                               : `Select ${escapeHtml(pet.name)}`
+                           }"
+                         >
+                           ${
+                             photoReady
+                               ? `<img class="pet-hero-img" src="${escapeHtml(pet.photoUrl)}" alt="Photo of ${escapeHtml(pet.name)}">`
+                               : `<div class="pet-photo-placeholder">
+                                    <div class="pet-photo-monogram">${escapeHtml(initial)}</div>
+                                    <span class="pet-photo-placeholder-hint">Tap to open &amp; add photo</span>
+                                  </div>`
+                           }
+                         </button>
+
                          ${
-                           owners.length
-                             ? owners
-                                 .map((o) => `<span class="badge badge-neutral">${escapeHtml(o)}</span>`)
-                                 .join('')
-                             : '<span class="field-hint">Not linked yet</span>'
+                           alert
+                             ? `<button
+                                  type="button"
+                                  class="pet-photo-info-blink ${alert.urgent ? 'is-urgent' : 'is-soon'}"
+                                  data-action="select-pet-view"
+                                  data-pet-id="${escapeHtml(pet.id)}"
+                                  data-view="reminders"
+                                  title="${escapeHtml(alert.summary)}"
+                                  aria-label="${escapeHtml(pet.name)} has pending reminders: ${escapeHtml(alert.summary)}. Tap to view."
+                                >
+                                  ${icon('info')}
+                                </button>`
+                             : ''
                          }
                        </div>
-                     </div>
-                   </button>
-                 `;
-               })
-               .join('')}
+
+                       <button
+                         type="button"
+                         class="pet-photo-body pet-photo-body-btn"
+                         data-action="select-or-open-pet"
+                         data-pet-id="${escapeHtml(pet.id)}"
+                       >
+                         <div class="pet-photo-title-row">
+                           <span class="pet-photo-name">${escapeHtml(pet.name)}</span>
+                           <span class="badge ${isSelected ? 'badge-gold' : 'badge-neutral'}">
+                             ${isSelected ? 'Selected · Open &rarr;' : 'Tap to select'}
+                           </span>
+                         </div>
+                         <div class="pet-photo-sub">
+                           ${escapeHtml(subParts.join(' · ') || 'Tap to add breed, birthday & medical details')}
+                         </div>
+                         <div class="pet-photo-owners">
+                           <span class="pet-photo-owners-label">Owners</span>
+                           ${
+                             owners.length
+                               ? owners
+                                   .map((o) => `<span class="badge badge-neutral">${escapeHtml(o)}</span>`)
+                                   .join('')
+                               : '<span class="field-hint">Not linked yet</span>'
+                           }
+                         </div>
+                       </button>
+                     </article>
+                   `;
+                 })
+                 .join('')}
+             </div>
+
+             ${
+               pets.length > 1
+                 ? `<div class="pet-carousel-dots" role="tablist" aria-label="Choose pet">
+                      ${pets
+                        .map(
+                          (pet) => `
+                          <button
+                            type="button"
+                            class="pet-carousel-dot ${activePet?.id === pet.id ? 'active' : ''}"
+                            data-action="select-or-open-pet"
+                            data-pet-id="${escapeHtml(pet.id)}"
+                            aria-label="${escapeHtml(pet.name)}"
+                            aria-selected="${activePet?.id === pet.id}"
+                          >${escapeHtml(pet.name)}</button>`
+                        )
+                        .join('')}
+                    </div>`
+                 : ''
+             }
            </section>`
         : `<section class="empty-state">
              <h2>No pets added yet</h2>
@@ -172,44 +256,6 @@ export function renderOverviewView(store) {
                  : ''
              }
            </section>`
-    }
-
-    ${
-      urgentReminders.length
-        ? `<section class="card" aria-label="Upcoming action items">
-             <div class="card-header">
-               <div>
-                 <h2>Attention Needed Soon</h2>
-                 <p class="card-subtitle">Vaccines, preventatives, vet follow-ups, and travel deadlines within 14 days.</p>
-               </div>
-               <button type="button" class="btn btn-sm" data-action="nav" data-view="reminders">All Reminders</button>
-             </div>
-             <div class="record-list">
-               ${urgentReminders
-                 .slice(0, 4)
-                 .map(
-                   (r) => `
-                   <div class="record-row">
-                     <div class="record-row-main">
-                       <div class="record-row-title">
-                         <span>${escapeHtml(r.petName)}</span>
-                         <span class="badge badge-neutral">${escapeHtml(r.category)}</span>
-                         <span class="badge ${r.status.badgeClass}">${escapeHtml(r.status.label)}</span>
-                       </div>
-                       <div class="record-row-meta">
-                         <span>${escapeHtml(r.title)}</span>
-                         <span class="tabular">Due ${escapeHtml(formatDate(r.dueDate, settings.dateFormat))}</span>
-                       </div>
-                     </div>
-                     <button type="button" class="btn btn-sm" data-action="select-pet-view" data-pet-id="${escapeHtml(r.petId)}" data-view="${r.category === 'Travel' ? 'passport' : r.category === 'Boarding' ? 'boarding' : 'health'}">
-                       Open
-                     </button>
-                   </div>`
-                 )
-                 .join('')}
-             </div>
-           </section>`
-        : ''
     }
   `;
 }

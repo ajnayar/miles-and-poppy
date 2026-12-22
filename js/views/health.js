@@ -9,9 +9,12 @@ import {
   escapeHtml,
   formatCurrency,
   formatDate,
+  formatDateDash,
   formatWeight,
   fromStoredLbs,
   getDueStatus,
+  getOtherVaccineClinics,
+  getSummaryVaccines,
   safeMapsHref,
   safeTelHref,
 } from '../utils.js';
@@ -22,7 +25,7 @@ export function renderHealthView(store) {
     return `<div class="empty-state"><p>Select or add a pet to view their Health Hub.</p></div>`;
   }
   const editable = canEditPet(pet);
-  const sub = store.healthSubTab || 'vaccines';
+  const sub = store.healthSubTab === 'records' ? 'records' : 'summary';
   const ownersText = (pet.owners || []).length ? `Owners: ${pet.owners.join(', ')}` : 'Family Pet';
 
   return `
@@ -38,29 +41,280 @@ export function renderHealthView(store) {
       </div>
     </header>
 
+    ${renderTopVetDirectoryCard(pet, editable)}
+
     <div class="subtabs" role="tablist" aria-label="Health sections">
-      <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'vaccines'}" data-action="subtab" data-group="health" data-tab="vaccines">
-        Vaccines &amp; Meds
+      <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'summary'}" data-action="subtab" data-group="health" data-tab="summary">
+        Summary
       </button>
-      <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'vets'}" data-action="subtab" data-group="health" data-tab="vets">
-        Vet Directory (${pet.vets?.length || 0})
-      </button>
-      <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'visits'}" data-action="subtab" data-group="health" data-tab="visits">
-        Visits &amp; Weight (${pet.visits?.length || 0})
-      </button>
-      <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'expenses'}" data-action="subtab" data-group="health" data-tab="expenses">
-        Expenses &amp; Insurance
+      <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'records'}" data-action="subtab" data-group="health" data-tab="records">
+        All Records &amp; History
       </button>
     </div>
 
-    ${sub === 'vaccines' ? renderVaccinesTab(pet, editable, store.settings) : ''}
-    ${sub === 'vets' ? renderVetsTab(pet, editable) : ''}
-    ${sub === 'visits' ? renderVisitsTab(pet, editable, store.settings) : ''}
-    ${sub === 'expenses' ? renderExpensesTab(pet, editable, store.settings) : ''}
+    ${sub === 'summary' ? renderSummaryTab(pet, editable, store.settings) : ''}
+    ${sub === 'records' ? renderAllRecordsTab(pet, editable, store.settings, store) : ''}
   `;
 }
 
-function renderVaccinesTab(pet, editable, settings) {
+function renderTopVetDirectoryCard(pet, editable) {
+  const vets = pet.vets || [];
+  const primaryVet = vets.find((v) => (v.role || '').toLowerCase().includes('primary')) || vets[0] || null;
+  const secondaryVets = primaryVet ? vets.filter((v) => v.id !== primaryVet.id) : [];
+  const otherClinics = getOtherVaccineClinics(pet);
+
+  return `
+    <section class="card vet-hero-card" aria-label="Veterinary Directory">
+      <div class="card-header">
+        <div>
+          <div class="eyebrow">Veterinary Care &amp; Emergency Contact</div>
+          <h2>Primary Vet &amp; Hospital</h2>
+        </div>
+        ${
+          editable
+            ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-modal" data-modal="vet-form">
+                 ${icon('plus')} Add Vet / Clinic
+               </button>`
+            : ''
+        }
+      </div>
+
+      ${
+        primaryVet
+          ? (() => {
+              const isER = (primaryVet.role || '').toLowerCase().includes('emergency');
+              const tel = safeTelHref(primaryVet.phone);
+              const maps = safeMapsHref(primaryVet.address);
+              return `
+                <div class="vet-hero-primary">
+                  <div style="flex:1; min-width:220px;">
+                    <span class="badge ${isER ? 'badge-danger' : 'badge-gold'}">${escapeHtml(primaryVet.role || 'Primary Vet')}</span>
+                    <div class="vet-hero-clinic">${escapeHtml(primaryVet.clinic)}</div>
+                    ${primaryVet.name ? `<div class="vet-hero-doctor">${escapeHtml(primaryVet.name)}</div>` : ''}
+                    <div class="vet-hero-meta">
+                      ${primaryVet.phone ? `<span><strong>Tel:</strong> ${escapeHtml(primaryVet.phone)}</span>` : ''}
+                      ${primaryVet.hours ? `<span><strong>Hours:</strong> ${escapeHtml(primaryVet.hours)}</span>` : ''}
+                      ${primaryVet.address ? `<span><strong>Address:</strong> ${escapeHtml(primaryVet.address)}</span>` : ''}
+                    </div>
+                    ${primaryVet.notes ? `<div class="field-hint" style="margin-top:6px;">${escapeHtml(primaryVet.notes)}</div>` : ''}
+                  </div>
+                  <div class="vet-hero-actions">
+                    ${tel ? `<a class="btn ${isER ? 'btn-danger' : 'btn-primary'}" href="${escapeHtml(tel)}">${icon('phone')} Call ${escapeHtml(primaryVet.phone)}</a>` : ''}
+                    ${maps ? `<a class="btn" href="${escapeHtml(maps)}" target="_blank" rel="noopener noreferrer">${icon('mapPin')} Directions</a>` : ''}
+                    ${
+                      editable
+                        ? `<button type="button" class="btn btn-sm" data-action="open-modal" data-modal="vet-form" data-id="${escapeHtml(primaryVet.id)}" aria-label="Edit vet">
+                             ${icon('edit')} Edit
+                           </button>`
+                        : ''
+                    }
+                  </div>
+                </div>
+              `;
+            })()
+          : `<div class="empty-state" style="padding:14px;"><p>No primary vet or hospital added yet.</p></div>`
+      }
+
+      ${
+        secondaryVets.length
+          ? `<div class="vet-secondary-row">
+               ${secondaryVets
+                 .map((v) => {
+                   const isER = (v.role || '').toLowerCase().includes('emergency');
+                   const tel = safeTelHref(v.phone);
+                   return `
+                     <div class="vet-secondary-chip">
+                       <span class="badge ${isER ? 'badge-danger' : 'badge-neutral'}">${escapeHtml(v.role || 'Vet')}</span>
+                       <strong>${escapeHtml(v.clinic)}</strong>
+                       ${v.name ? `<span class="secondary">(${escapeHtml(v.name)})</span>` : ''}
+                       ${tel ? `<a class="btn btn-sm ${isER ? 'btn-danger' : ''}" href="${escapeHtml(tel)}">${icon('phone')} ${escapeHtml(v.phone)}</a>` : ''}
+                       ${
+                         editable
+                           ? `<button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="vet-form" data-id="${escapeHtml(v.id)}" aria-label="Edit clinic">
+                                ${icon('edit')}
+                              </button>
+                              <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="vets" data-item-id="${escapeHtml(v.id)}" aria-label="Delete clinic">
+                                ${icon('trash')}
+                              </button>`
+                           : ''
+                       }
+                     </div>`;
+                 })
+                 .join('')}
+             </div>`
+          : ''
+      }
+
+      <div class="vet-other-visited">
+        <strong>Other vets/hospitals visited:</strong>
+        ${
+          otherClinics.length
+            ? escapeHtml(otherClinics.join(', '))
+            : '<span class="muted">None recorded in vaccination history yet</span>'
+        }
+      </div>
+    </section>
+  `;
+}
+
+function renderSummaryTab(pet, editable, settings) {
+  const df = settings.dateFormat;
+  const summaryVaccines = getSummaryVaccines(pet);
+
+  return `
+    <section class="card" role="tabpanel">
+      <div class="card-header">
+        <div>
+          <h2>Active &amp; Key Vaccinations</h2>
+          <p class="card-subtitle">Current priority immunizations and upcoming booster dates.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${
+            editable
+              ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-modal" data-modal="vaccine-form">
+                   ${icon('plus')} Log Vaccine
+                 </button>`
+              : ''
+          }
+          <button type="button" class="btn btn-sm" data-action="subtab" data-group="health" data-tab="records">
+            All Records &rarr;
+          </button>
+        </div>
+      </div>
+
+      ${
+        summaryVaccines.length
+          ? `<div class="summary-vax-list">
+               ${summaryVaccines
+                 .map((v) => {
+                   const st = getDueStatus(v.nextDueDate);
+                   const nextText = v.nextDueDate
+                     ? `(Next on - ${escapeHtml(formatDateDash(v.nextDueDate))})`
+                     : '(Completed / N/A)';
+                   return `
+                     <div class="summary-vax-row">
+                       <div class="record-row-main">
+                         <div class="summary-vax-title">
+                           <strong>${escapeHtml(v.name)}</strong>
+                           <span class="vax-next-inline tabular">${nextText}</span>
+                           <span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span>
+                         </div>
+                         <div class="record-row-meta">
+                           ${v.dateGiven ? `<span class="tabular">Last given: ${escapeHtml(formatDate(v.dateGiven, df))}</span>` : ''}
+                           ${v.vetClinic ? `<span>Clinic: ${escapeHtml(v.vetClinic)}</span>` : ''}
+                           ${v.doseStage ? `<span class="badge badge-gold">${escapeHtml(v.doseStage)}</span>` : ''}
+                         </div>
+                       </div>
+                       ${
+                         editable
+                           ? `<button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="vaccine-form" data-id="${escapeHtml(v.id)}" aria-label="Edit ${escapeHtml(v.name)}">
+                                ${icon('edit')} Edit
+                              </button>`
+                           : ''
+                       }
+                     </div>`;
+                 })
+                 .join('')}
+             </div>`
+          : `<div class="empty-state"><p>No active vaccinations recorded yet.</p></div>`
+      }
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Active Preventatives</h2>
+            <p class="card-subtitle">Heartworm, flea, tick &amp; parasite schedule.</p>
+          </div>
+          ${
+            editable
+              ? `<button type="button" class="btn btn-sm" data-action="open-modal" data-modal="preventative-form">
+                   ${icon('plus')} Add
+                 </button>`
+              : ''
+          }
+        </div>
+        ${
+          pet.preventatives?.length
+            ? `<div class="record-list">
+                 ${pet.preventatives
+                   .map((p) => {
+                     const st = getDueStatus(p.nextDueDate);
+                     return `
+                       <div class="record-row">
+                         <div class="record-row-main">
+                           <div class="record-row-title">
+                             <span>${escapeHtml(p.name)}</span>
+                             ${p.nextDueDate ? `<span class="vax-next-inline tabular">(Next on - ${escapeHtml(formatDateDash(p.nextDueDate))})</span>` : ''}
+                             <span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span>
+                           </div>
+                           <div class="record-row-meta">
+                             <span>${escapeHtml(p.frequency || 'Monthly')}${p.dosage ? ` · ${escapeHtml(p.dosage)}` : ''}</span>
+                           </div>
+                         </div>
+                       </div>`;
+                   })
+                   .join('')}
+               </div>`
+            : `<div class="empty-state"><p>No recurring preventatives added.</p></div>`
+        }
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Allergies, Meds &amp; Flags</h2>
+            <p class="card-subtitle">Quick care alerts for vets and family.</p>
+          </div>
+          ${
+            editable
+              ? `<button type="button" class="btn btn-sm" data-action="open-modal" data-modal="med-form">
+                   ${icon('plus')} Add Med
+                 </button>`
+              : ''
+          }
+        </div>
+        <div class="record-list">
+          <div class="record-row">
+            <div class="record-row-main">
+              <span class="p-label">Known Allergies</span>
+              <div>${(pet.allergies || []).length ? pet.allergies.map((a) => `<span class="badge badge-danger" style="margin:3px 4px 0 0;">${escapeHtml(a)}</span>`).join('') : '<span class="muted">None recorded</span>'}</div>
+            </div>
+          </div>
+          <div class="record-row">
+            <div class="record-row-main">
+              <span class="p-label">Ongoing Conditions</span>
+              <div>${(pet.conditions || []).length ? pet.conditions.map((c) => `<div style="margin-top:3px;">• ${escapeHtml(c)}</div>`).join('') : '<span class="muted">None recorded</span>'}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+function renderAllRecordsTab(pet, editable, settings, store) {
+  const sec = store.recordsSection || 'all';
+  return `
+    <div role="tabpanel">
+      <div class="records-filter-strip" aria-label="Filter health records">
+        <button type="button" class="chip-btn ${sec === 'all' ? 'active' : ''}" data-action="records-section" data-section="all">All Records</button>
+        <button type="button" class="chip-btn ${sec === 'vaccines' ? 'active' : ''}" data-action="records-section" data-section="vaccines">Full Vaccine Log (${pet.vaccines?.length || 0})</button>
+        <button type="button" class="chip-btn ${sec === 'meds' ? 'active' : ''}" data-action="records-section" data-section="meds">Preventatives &amp; Meds</button>
+        <button type="button" class="chip-btn ${sec === 'visits' ? 'active' : ''}" data-action="records-section" data-section="visits">Visits &amp; Weight (${pet.visits?.length || 0})</button>
+        <button type="button" class="chip-btn ${sec === 'expenses' ? 'active' : ''}" data-action="records-section" data-section="expenses">Expenses &amp; Insurance</button>
+      </div>
+
+      ${sec === 'all' || sec === 'vaccines' ? renderVaccinesSection(pet, editable, settings) : ''}
+      ${sec === 'all' || sec === 'meds' ? renderMedsSection(pet, editable, settings) : ''}
+      ${sec === 'all' || sec === 'visits' ? renderVisitsTab(pet, editable, settings) : ''}
+      ${sec === 'all' || sec === 'expenses' ? renderExpensesTab(pet, editable, settings) : ''}
+    </div>
+  `;
+}
+
+function renderVaccinesSection(pet, editable, settings) {
   const df = settings.dateFormat;
   const vaccines = [...(pet.vaccines || [])].sort((a, b) =>
     (a.nextDueDate || '9999').localeCompare(b.nextDueDate || '9999')
@@ -70,8 +324,8 @@ function renderVaccinesTab(pet, editable, settings) {
     <section class="card">
       <div class="card-header">
         <div>
-          <h2>Vaccination Schedule</h2>
-          <p class="card-subtitle">Track vaccine brands, lot/batch numbers, administering clinics, and next booster due dates.</p>
+          <h2>Full Vaccination Log</h2>
+          <p class="card-subtitle">Complete shot history with brands, lot/batch numbers, clinics, and inline editing.</p>
         </div>
         ${
           editable
@@ -93,7 +347,7 @@ function renderVaccinesTab(pet, editable, settings) {
                      <th>Next Due</th>
                      <th>Status</th>
                      <th>Brand / Lot #</th>
-                     <th>Clinic</th>
+                     <th>Clinic / Hospital</th>
                      ${editable ? '<th></th>' : ''}
                    </tr>
                  </thead>
@@ -109,13 +363,16 @@ function renderVaccinesTab(pet, editable, settings) {
                              ${v.notes ? `<div class="field-hint">${escapeHtml(v.notes)}</div>` : ''}
                            </td>
                            <td class="tabular">${escapeHtml(formatDate(v.dateGiven, df))}</td>
-                           <td class="tabular"><strong>${v.nextDueDate ? escapeHtml(formatDate(v.nextDueDate, df)) : '—'}</strong></td>
+                           <td class="tabular">${v.nextDueDate ? `<span class="vax-next-inline">(Next on - ${escapeHtml(formatDateDash(v.nextDueDate))})</span>` : '—'}</td>
                            <td><span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span></td>
                            <td>${escapeHtml(v.brand || '—')}${v.lotNumber ? ` <span class="mono muted">(${escapeHtml(v.lotNumber)})</span>` : ''}</td>
                            <td>${escapeHtml(v.vetClinic || '—')}</td>
                            ${
                              editable
-                               ? `<td>
+                               ? `<td style="white-space:nowrap;">
+                                    <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="vaccine-form" data-id="${escapeHtml(v.id)}" aria-label="Edit vaccine">
+                                      ${icon('edit')}
+                                    </button>
                                     <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="vaccines" data-item-id="${escapeHtml(v.id)}" aria-label="Delete vaccine">
                                       ${icon('trash')}
                                     </button>
@@ -132,7 +389,12 @@ function renderVaccinesTab(pet, editable, settings) {
           : `<div class="empty-state"><p>No vaccination records yet.</p></div>`
       }
     </section>
+  `;
+}
 
+function renderMedsSection(pet, editable, settings) {
+  const df = settings.dateFormat;
+  return `
     <div class="grid-2">
       <section class="card">
         <div class="card-header">
@@ -164,7 +426,7 @@ function renderVaccinesTab(pet, editable, settings) {
                            <div class="record-row-meta">
                              <span>${escapeHtml(p.frequency || 'Monthly')}${p.dosage ? ` · ${escapeHtml(p.dosage)}` : ''}</span>
                              ${p.lastGivenDate ? `<span class="tabular">Given: ${escapeHtml(formatDate(p.lastGivenDate, df))}</span>` : ''}
-                             ${p.nextDueDate ? `<span class="tabular">Next: ${escapeHtml(formatDate(p.nextDueDate, df))}</span>` : ''}
+                             ${p.nextDueDate ? `<span class="tabular">Next: ${escapeHtml(formatDateDash(p.nextDueDate))}</span>` : ''}
                            </div>
                            ${p.notes ? `<p class="field-hint">${escapeHtml(p.notes)}</p>` : ''}
                          </div>
@@ -237,68 +499,6 @@ function renderVaccinesTab(pet, editable, settings) {
         </div>
       </section>
     </div>
-  `;
-}
-
-function renderVetsTab(pet, editable) {
-  const vets = pet.vets || [];
-  return `
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2>Veterinary Directory</h2>
-          <p class="card-subtitle">Primary veterinarian, 24/7 emergency hospitals, and specialists with one-tap call &amp; directions.</p>
-        </div>
-        ${
-          editable
-            ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-modal" data-modal="vet-form">
-                 ${icon('plus')} Add Vet / Clinic
-               </button>`
-            : ''
-        }
-      </div>
-
-      ${
-        vets.length
-          ? `<div class="grid-2">
-               ${vets
-                 .map((v) => {
-                   const isER = (v.role || '').toLowerCase().includes('emergency');
-                   const tel = safeTelHref(v.phone);
-                   const maps = safeMapsHref(v.address);
-                   return `
-                     <article class="record-row" style="flex-direction:column; gap:10px; ${isER ? 'border-color: rgba(181,72,58,0.4);' : ''}">
-                       <div style="display:flex; width:100%; justify-content:space-between; align-items:flex-start; gap:8px;">
-                         <div>
-                           <span class="badge ${isER ? 'badge-danger' : 'badge-gold'}">${escapeHtml(v.role || 'Veterinarian')}</span>
-                           <h3 style="margin-top:6px;">${escapeHtml(v.clinic)}</h3>
-                           <div class="secondary" style="font-size:0.88rem;">${escapeHtml(v.name || '')}</div>
-                         </div>
-                         ${
-                           editable
-                             ? `<button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="vets" data-item-id="${escapeHtml(v.id)}" aria-label="Delete vet">
-                                  ${icon('trash')}
-                                </button>`
-                             : ''
-                         }
-                       </div>
-                       <div class="record-row-meta" style="flex-direction:column; gap:4px;">
-                         ${v.hours ? `<span><strong>Hours:</strong> ${escapeHtml(v.hours)}</span>` : ''}
-                         ${v.address ? `<span><strong>Address:</strong> ${escapeHtml(v.address)}</span>` : ''}
-                         ${v.notes ? `<span class="field-hint">${escapeHtml(v.notes)}</span>` : ''}
-                       </div>
-                       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                         ${tel ? `<a class="btn btn-sm ${isER ? 'btn-danger' : 'btn-primary'}" href="${escapeHtml(tel)}">${icon('phone')} Call ${escapeHtml(v.phone)}</a>` : ''}
-                         ${maps ? `<a class="btn btn-sm" href="${escapeHtml(maps)}" target="_blank" rel="noopener noreferrer">${icon('mapPin')} Directions</a>` : ''}
-                       </div>
-                     </article>
-                   `;
-                 })
-                 .join('')}
-             </div>`
-          : `<div class="empty-state"><p>No veterinary clinics listed yet.</p></div>`
-      }
-    </section>
   `;
 }
 

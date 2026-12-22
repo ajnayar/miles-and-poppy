@@ -17,6 +17,7 @@ import {
   resolveDocumentBlob,
   savePet,
   signOutAndWipe,
+  sortPetsForViewer,
   store,
   subscribe,
   syncFromGoogleDrive,
@@ -35,10 +36,10 @@ import { renderSettingsView } from './views/settings.js';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Family Hub', short: 'Hub', ic: 'home' },
-  { id: 'passport', label: 'Pet Passport', short: 'Passport', ic: 'passport' },
   { id: 'health', label: 'Health Hub', short: 'Health', ic: 'heart' },
   { id: 'boarding', label: 'Boarding & Care', short: 'Boarding', ic: 'boarding' },
   { id: 'reminders', label: 'Reminders', short: 'Alerts', ic: 'bell' },
+  { id: 'passport', label: 'Pet Passport', short: 'Passport', ic: 'passport' },
   { id: 'settings', label: 'Settings', short: 'Settings', ic: 'settings' },
 ];
 
@@ -281,16 +282,55 @@ function attachGlobalListeners() {
         return;
       }
 
+      if (action === 'select-or-open-pet') {
+        const petId = btn.dataset.petId;
+        if (!petId) return;
+        if (store.activePetId === petId) {
+          store.activeView = btn.dataset.view || 'health';
+          window.scrollTo({ top: 0, behavior: 'instant' });
+          notify();
+        } else {
+          store.activePetId = petId;
+          notify();
+          requestAnimationFrame(() => {
+            const card = document.querySelector(`[data-pet-card="${CSS.escape(petId)}"]`);
+            card?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+          });
+        }
+        return;
+      }
+
+      if (action === 'carousel-step') {
+        const ordered = sortPetsForViewer(
+          store.pets,
+          store.user,
+          store.households,
+          store.settings.deviceOwner
+        );
+        if (!ordered.length) return;
+        const dir = Number(btn.dataset.dir) || 1;
+        const curIdx = Math.max(0, ordered.findIndex((p) => p.id === store.activePetId));
+        const nextIdx = (curIdx + dir + ordered.length) % ordered.length;
+        const nextPet = ordered[nextIdx];
+        store.activePetId = nextPet.id;
+        notify();
+        requestAnimationFrame(() => {
+          const card = document.querySelector(`[data-pet-card="${CSS.escape(nextPet.id)}"]`);
+          card?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        });
+        return;
+      }
+
       if (action === 'select-pet') {
         store.activePetId = btn.dataset.petId;
-        if (store.activeView === 'overview') store.activeView = 'passport';
+        if (store.activeView === 'overview') store.activeView = 'health';
         notify();
         return;
       }
 
       if (action === 'select-pet-view') {
         store.activePetId = btn.dataset.petId;
-        store.activeView = btn.dataset.view || 'passport';
+        store.activeView = btn.dataset.view || 'health';
         window.scrollTo({ top: 0, behavior: 'instant' });
         notify();
         return;
@@ -306,6 +346,12 @@ function attachGlobalListeners() {
         return;
       }
 
+      if (action === 'records-section') {
+        store.recordsSection = btn.dataset.section || 'all';
+        notify();
+        return;
+      }
+
       if (action === 'filter-reminders') {
         store.remindersFilter = btn.dataset.filter || 'all';
         notify();
@@ -315,7 +361,11 @@ function attachGlobalListeners() {
       if (action === 'open-modal') {
         openModal(
           btn.dataset.modal,
-          { petId: btn.dataset.petId, householdId: btn.dataset.householdId },
+          {
+            petId: btn.dataset.petId,
+            householdId: btn.dataset.householdId,
+            existingId: btn.dataset.id || null,
+          },
           showToast
         );
         return;

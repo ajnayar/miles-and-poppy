@@ -519,3 +519,99 @@ export function safeMapsHref(address) {
   if (!address) return '';
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
+
+/**
+ * Format an ISO date string strictly as dd-mmm-yyyy (e.g., 15-Jan-2027).
+ * @param {string | undefined | null} iso
+ */
+export function formatDateDash(iso) {
+  const dt = parseISODate(iso);
+  if (!dt) return '—';
+  const d = String(dt.getDate()).padStart(2, '0');
+  const mmm = SHORT_MONTHS[dt.getMonth()];
+  const y = dt.getFullYear();
+  return `${d}-${mmm}-${y}`;
+}
+
+export function normalizeVaccineFamily(name) {
+  const s = String(name || '').toLowerCase().trim();
+  if (!s) return 'other';
+  if (s.includes('rabies')) return 'rabies';
+  if (s.includes('dapp') || s.includes('dhpp') || s.includes('dhlppc') || s.includes('distemper') || s.includes('parvo')) return 'dhpp';
+  if (s.includes('fvrcp') || s.includes('rhinotracheitis')) return 'fvrcp';
+  if (s.includes('felv') || s.includes('leukemia')) return 'felv';
+  if (s.includes('bordetella') || s.includes('kennel')) return 'bordetella';
+  if (s.includes('lepto')) return 'leptospirosis';
+  if (s.includes('influenza') || s.includes('flu')) return 'influenza';
+  if (s.includes('lyme')) return 'lyme';
+  return s.split('(')[0].trim();
+}
+
+const CORE_VACCINE_FAMILIES = new Set(['rabies', 'dhpp', 'fvrcp', 'felv', 'bordetella', 'leptospirosis']);
+
+/**
+ * Extract the active & most important vaccinations for Health Hub Summary:
+ * picks the latest/active record per vaccine family, prioritizing Core + upcoming/overdue boosters.
+ * @param {object} pet
+ */
+export function getSummaryVaccines(pet) {
+  const list = Array.isArray(pet?.vaccines) ? pet.vaccines : [];
+  const byFamily = new Map();
+  for (const v of list) {
+    const fam = normalizeVaccineFamily(v.name);
+    const existing = byFamily.get(fam);
+    if (!existing) {
+      byFamily.set(fam, v);
+      continue;
+    }
+    const vHasDue = Boolean(v.nextDueDate);
+    const eHasDue = Boolean(existing.nextDueDate);
+    if (vHasDue && !eHasDue) {
+      byFamily.set(fam, v);
+    } else if (vHasDue === eHasDue) {
+      const vDate = v.nextDueDate || v.dateGiven || '';
+      const eDate = existing.nextDueDate || existing.dateGiven || '';
+      if (vDate > eDate) byFamily.set(fam, v);
+    }
+  }
+
+  return Array.from(byFamily.entries())
+    .map(([family, vax]) => ({
+      ...vax,
+      _family: family,
+      _isCore: CORE_VACCINE_FAMILIES.has(family),
+    }))
+    .filter((v) => v._isCore || Boolean(v.nextDueDate))
+    .sort((a, b) => {
+      if (Boolean(a.nextDueDate) !== Boolean(b.nextDueDate)) {
+        return a.nextDueDate ? -1 : 1;
+      }
+      if (a._isCore !== b._isCore) return a._isCore ? -1 : 1;
+      return (a.nextDueDate || '9999').localeCompare(b.nextDueDate || '9999');
+    });
+}
+
+/**
+ * Collect distinct clinic/hospital names from vaccination entries that are not already
+ * listed in the primary/saved Vet Directory cards.
+ * @param {object} pet
+ * @returns {string[]}
+ */
+export function getOtherVaccineClinics(pet) {
+  const listed = new Set(
+    (pet?.vets || [])
+      .map((v) => String(v.clinic || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const seen = new Set();
+  const others = [];
+  for (const vax of pet?.vaccines || []) {
+    const clinic = String(vax.vetClinic || '').trim();
+    if (!clinic) continue;
+    const key = clinic.toLowerCase();
+    if (listed.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    others.push(clinic);
+  }
+  return others;
+}
