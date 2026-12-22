@@ -16,11 +16,11 @@ import {
   downloadDriveBlob,
   hasActiveToken,
   loadFamilyHubFromDrive,
+  refreshOrSignInWithGoogle,
   revokeGoogleSession,
   saveFamilyRosterToDrive,
   saveHouseholdMetaToDrive,
   savePetToDrive,
-  signInWithGoogle,
   uploadDocumentToDrive,
 } from './drive.js';
 import { uid } from './utils.js';

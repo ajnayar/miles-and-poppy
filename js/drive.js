@@ -12,10 +12,55 @@ const OAUTH_SCOPES = 'https://www.googleapis.com/auth/drive openid email profile
 const ROOT_FOLDER_NAME = 'Family-Pet-Hub';
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 
+const SESSION_TOKEN_KEY = 'pawport_oauth_token_v1';
+
 let tokenClient = null;
 let accessToken = null;
 let tokenExpiresAt = 0;
 let gisLoadedPromise = null;
+
+function saveSessionToken(tok, expiresAt) {
+  accessToken = tok;
+  tokenExpiresAt = expiresAt;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(SESSION_TOKEN_KEY, JSON.stringify({ token: tok, expiresAt }));
+    }
+  } catch {
+    // sessionStorage unavailable (private browsing / restricted context)
+  }
+}
+
+function restoreSessionToken() {
+  if (accessToken && Date.now() < tokenExpiresAt - 30_000) return true;
+  try {
+    if (typeof sessionStorage === 'undefined') return false;
+    const raw = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (parsed?.token && Number(parsed.expiresAt) > Date.now() + 30_000) {
+      accessToken = parsed.token;
+      tokenExpiresAt = Number(parsed.expiresAt);
+      return true;
+    }
+    sessionStorage.removeItem(SESSION_TOKEN_KEY);
+  } catch {
+    // ignore corrupted sessionStorage
+  }
+  return false;
+}
+
+function clearSessionToken() {
+  accessToken = null;
+  tokenExpiresAt = 0;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function loadGISScript() {
   if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
@@ -42,7 +87,7 @@ function loadGISScript() {
 }
 
 export function hasActiveToken() {
-  return Boolean(accessToken && Date.now() < tokenExpiresAt - 30_000);
+  return restoreSessionToken();
 }
 
 /**
@@ -50,7 +95,7 @@ export function hasActiveToken() {
  * Note: Personal Google Cloud apps in Testing mode restrict sign-in strictly to
  * your allowlisted family Gmail accounts.
  */
-export async function signInWithGoogle(clientId, prompt = 'consent') {
+export async function signInWithGoogle(clientId, prompt = 'consent', loginHint = '') {
   if (!clientId || !clientId.trim().endsWith('.apps.googleusercontent.com')) {
     throw new Error('Please enter a valid Google OAuth Client ID ending in .apps.googleusercontent.com');
   }
@@ -74,8 +119,8 @@ export async function signInWithGoogle(clientId, prompt = 'consent') {
           );
           return;
         }
-        accessToken = resp.access_token;
-        tokenExpiresAt = Date.now() + Number(resp.expires_in || 3600) * 1000;
+        const expiresAt = Date.now() + Number(resp.expires_in || 3600) * 1000;
+        saveSessionToken(resp.access_token, expiresAt);
         try {
           const profile = await fetchUserProfile();
           resolve(profile);
@@ -87,14 +132,39 @@ export async function signInWithGoogle(clientId, prompt = 'consent') {
         reject(new Error(err?.message || 'Google Sign-In popup was closed or blocked.'));
       },
     });
-    tokenClient.requestAccessToken({ prompt });
+    const req = { prompt };
+    if (loginHint && String(loginHint).includes('@')) {
+      req.hint = String(loginHint).trim();
+    }
+    tokenClient.requestAccessToken(req);
   });
+}
+
+/**
+ * Attempt silent token refresh (prompt: '') first so returning users do not
+ * have to repeatedly click through Google's full permission screen. Falls back
+ * to interactive consent only when required.
+ */
+export async function refreshOrSignInWithGoogle(clientId, options = {}) {
+  const { forceConsent = false, loginHint = '' } = options;
+  if (forceConsent) {
+    return signInWithGoogle(clientId, 'consent', loginHint);
+  }
+  try {
+    return await signInWithGoogle(clientId, '', loginHint);
+  } catch (err) {
+    const msg = String(err?.message || '').toLowerCase();
+    // If the user explicitly closed the popup, do not immediately reopen it.
+    if (msg.includes('popup_closed') || msg.includes('popup was closed')) {
+      throw err;
+    }
+    return signInWithGoogle(clientId, 'consent', loginHint);
+  }
 }
 
 export async function revokeGoogleSession() {
   const tok = accessToken;
-  accessToken = null;
-  tokenExpiresAt = 0;
+  clearSessionToken();
   if (tok && window.google?.accounts?.oauth2?.revoke) {
     await new Promise((resolve) => {
       window.google.accounts.oauth2.revoke(tok, () => resolve());
@@ -103,6 +173,7 @@ export async function revokeGoogleSession() {
 }
 
 async function driveFetch(url, options = {}) {
+  restoreSessionToken();
   if (!accessToken) {
     throw new Error('Google Drive session expired. Please tap Reconnect Google Drive.');
   }
@@ -110,8 +181,7 @@ async function driveFetch(url, options = {}) {
   headers.set('Authorization', `Bearer ${accessToken}`);
   const res = await fetch(url, { ...options, headers });
   if (res.status === 401) {
-    accessToken = null;
-    tokenExpiresAt = 0;
+    clearSessionToken();
     throw new Error('Google session expired (401). Please tap Reconnect Google Drive to refresh.');
   }
   if (!res.ok) {
