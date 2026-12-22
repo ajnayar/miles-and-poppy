@@ -227,6 +227,27 @@ export function createDemoData() {
           vetClinic: 'Cedar Ridge Veterinary Hospital',
           notes: '',
         },
+        {
+          id: 'vac_5_2024',
+          name: 'Rabies (3-Year)',
+          dateGiven: '2024/05/10',
+          nextDueDate: '2027/05/10',
+          brand: 'Nobivac 3-Rabies',
+          lotNumber: 'NB-77401R',
+          vetClinic: 'Happy Paws Veterinary Clinic',
+          notes: '3-year certificate valid through 2027.',
+        },
+        {
+          id: 'vac_6_older',
+          name: 'DHPP (Puppy Series)',
+          doseStage: 'Puppy / Kitten Final',
+          dateGiven: '2022/08/20',
+          nextDueDate: '',
+          brand: 'Vanguard Plus 5',
+          lotNumber: 'VP-20112A',
+          vetClinic: 'Happy Paws Veterinary Clinic',
+          notes: 'Completed puppy series over 3 years ago.',
+        },
       ],
       preventatives: [
         {
@@ -382,6 +403,19 @@ export function createDemoData() {
           ],
         },
       ],
+      daycarePack: {
+        facilityName: 'Paws & Suds Grooming Studio',
+        paidDays: 10,
+        bonusDays: 1,
+        usedDays: 3,
+        packsCompleted: 1,
+        packPurchasedDate: addDaysISO(today, -18),
+        checkIns: [
+          { id: 'dc_1', date: addDaysISO(today, -14), facilityName: 'Paws & Suds Grooming Studio', isBonusDay: false, note: 'Full-day play & nail trim' },
+          { id: 'dc_2', date: addDaysISO(today, -9), facilityName: 'Paws & Suds Grooming Studio', isBonusDay: false, note: 'Daycare drop-off' },
+          { id: 'dc_3', date: addDaysISO(today, -3), facilityName: 'Paws & Suds Grooming Studio', isBonusDay: false, note: 'Bath & daycare' },
+        ],
+      },
       careGuide: {
         foodBrand: 'Purina Pro Plan Sensitive Skin & Stomach (Salmon & Rice)',
         feedingSchedule: '7:30 AM (1.75 cups) & 6:00 PM (1.75 cups) — add splash of warm water',

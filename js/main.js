@@ -24,7 +24,14 @@ import {
   togglePinDocument,
   updateSettings,
 } from './store.js';
-import { buildICS, collectReminders, escapeHtml } from './utils.js';
+import {
+  buildICS,
+  collectReminders,
+  escapeHtml,
+  normalizeDaycarePack,
+  todayISO,
+  uid,
+} from './utils.js';
 import { renderAuthView } from './views/auth.js';
 import { renderBoardingView } from './views/boarding.js';
 import { renderHealthView } from './views/health.js';
@@ -37,7 +44,7 @@ import { renderSettingsView } from './views/settings.js';
 const NAV_ITEMS = [
   { id: 'overview', label: 'Family Hub', short: 'Hub', ic: 'home' },
   { id: 'health', label: 'Health Hub', short: 'Health', ic: 'heart' },
-  { id: 'boarding', label: 'Boarding & Care', short: 'Boarding', ic: 'boarding' },
+  { id: 'boarding', label: 'Grooming & Boarding', short: 'Grooming', ic: 'boarding' },
   { id: 'reminders', label: 'Reminders', short: 'Alerts', ic: 'bell' },
   { id: 'passport', label: 'Pet Passport', short: 'Passport', ic: 'passport' },
   { id: 'settings', label: 'Settings', short: 'Settings', ic: 'settings' },
@@ -409,6 +416,150 @@ function attachGlobalListeners() {
         if (!rem) return;
         downloadTextFile(`miles-and-poppy-${rem.petName.toLowerCase()}-${rem.dueDate}.ics`, buildICS([rem]));
         showToast('Downloaded calendar event (.ics).');
+        return;
+      }
+
+      if (action === 'daycare-checkin') {
+        const pet = getActivePet();
+        if (!pet || !canEditPet(pet)) {
+          showToast('Read-only household.', true);
+          return;
+        }
+        const pack = normalizeDaycarePack(pet.daycarePack);
+        if (pack.remainingDays <= 0) {
+          showToast('Current 10+1 pack is full. Start a New Pack to keep checking in.', true);
+          return;
+        }
+        const nextUsed = pack.usedDays + 1;
+        const isBonusDay = nextUsed > pack.paidDays;
+        const groomFac = (pet.boardingFacilities || []).find((f) => {
+          const t = String(f.type || '').toLowerCase();
+          return t.includes('groom') || t.includes('daycare');
+        });
+        const place = pack.facilityName || groomFac?.name || 'Daycare & Grooming';
+        const entry = {
+          id: uid('dc'),
+          date: todayISO(),
+          facilityName: place,
+          isBonusDay,
+          note: isBonusDay ? 'Used +1 free bonus day' : `Day ${nextUsed} of ${pack.paidDays} paid`,
+        };
+        const nextPack = {
+          facilityName: place,
+          paidDays: pack.paidDays,
+          bonusDays: pack.bonusDays,
+          usedDays: nextUsed,
+          packsCompleted: pack.packsCompleted,
+          packPurchasedDate: pack.packPurchasedDate || todayISO(),
+          checkIns: [entry, ...pack.checkIns],
+        };
+        await savePet({ ...pet, daycarePack: nextPack });
+        const rem = pack.totalDays - nextUsed;
+        showToast(
+          rem === 0
+            ? `Checked in ${pet.name}! All ${pack.totalDays} days used — time for next 10+1 pack.`
+            : rem === 1
+              ? `Checked in ${pet.name}! Only 1 free bonus day left before next pack.`
+              : `Checked in ${pet.name}! ${nextUsed}/${pack.totalDays} logged (${rem} left).`
+        );
+        return;
+      }
+
+      if (action === 'daycare-step') {
+        const pet = getActivePet();
+        if (!pet || !canEditPet(pet)) {
+          showToast('Read-only household.', true);
+          return;
+        }
+        const delta = Number(btn.dataset.delta) || 0;
+        const pack = normalizeDaycarePack(pet.daycarePack);
+        const nextUsed = Math.min(pack.totalDays, Math.max(0, pack.usedDays + delta));
+        if (nextUsed === pack.usedDays) return;
+        let nextCheckIns = [...pack.checkIns];
+        if (delta > 0) {
+          nextCheckIns = [
+            {
+              id: uid('dc'),
+              date: todayISO(),
+              facilityName: pack.facilityName || 'Daycare & Grooming',
+              isBonusDay: nextUsed > pack.paidDays,
+              note: nextUsed > pack.paidDays ? 'Bonus free day' : `Pack day ${nextUsed}`,
+            },
+            ...nextCheckIns,
+          ];
+        } else if (delta < 0 && nextCheckIns.length > nextUsed) {
+          nextCheckIns = nextCheckIns.slice(1);
+        }
+        await savePet({
+          ...pet,
+          daycarePack: {
+            facilityName: pack.facilityName,
+            paidDays: pack.paidDays,
+            bonusDays: pack.bonusDays,
+            usedDays: nextUsed,
+            packsCompleted: pack.packsCompleted,
+            packPurchasedDate: pack.packPurchasedDate,
+            checkIns: nextCheckIns,
+          },
+        });
+        showToast(`Counter updated: ${nextUsed}/${pack.totalDays} used (${pack.totalDays - nextUsed} left).`);
+        return;
+      }
+
+      if (action === 'daycare-delete-checkin') {
+        const pet = getActivePet();
+        if (!pet || !canEditPet(pet)) {
+          showToast('Read-only household.', true);
+          return;
+        }
+        const cid = btn.dataset.checkinId;
+        const pack = normalizeDaycarePack(pet.daycarePack);
+        const nextCheckIns = pack.checkIns.filter((c) => c.id !== cid);
+        const nextUsed = Math.max(0, pack.usedDays - 1);
+        await savePet({
+          ...pet,
+          daycarePack: {
+            facilityName: pack.facilityName,
+            paidDays: pack.paidDays,
+            bonusDays: pack.bonusDays,
+            usedDays: nextUsed,
+            packsCompleted: pack.packsCompleted,
+            packPurchasedDate: pack.packPurchasedDate,
+            checkIns: nextCheckIns,
+          },
+        });
+        showToast('Removed check-in entry.');
+        return;
+      }
+
+      if (action === 'daycare-reset-pack') {
+        const pet = getActivePet();
+        if (!pet || !canEditPet(pet)) {
+          showToast('Read-only household.', true);
+          return;
+        }
+        const pack = normalizeDaycarePack(pet.daycarePack);
+        if (
+          !window.confirm(
+            `Start a fresh ${pack.paidDays} + ${pack.bonusDays} free (${pack.totalDays} days) pack for ${pet.name}?`
+          )
+        ) {
+          return;
+        }
+        const completed = pack.packsCompleted + (pack.usedDays > 0 ? 1 : 0);
+        await savePet({
+          ...pet,
+          daycarePack: {
+            facilityName: pack.facilityName,
+            paidDays: pack.paidDays,
+            bonusDays: pack.bonusDays,
+            usedDays: 0,
+            packsCompleted: completed,
+            packPurchasedDate: todayISO(),
+            checkIns: [],
+          },
+        });
+        showToast(`New ${pack.paidDays}+${pack.bonusDays} daycare pack ready (${pack.totalDays} days left)!`);
         return;
       }
 

@@ -647,11 +647,117 @@
   color: var(--ink-muted);
 }
 
+.vax-next-below {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
 .records-filter-strip {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 16px;
+}
+
+/* Grooming & Daycare 10 + 1 Free Pack Check-In Counter */
+
+.daycare-hero-card {
+  border-color: rgba(196, 152, 68, 0.45);
+  background: linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-surface-muted) 100%);
+}
+
+.daycare-counter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 16px;
+}
+
+.daycare-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-muted);
+}
+
+.daycare-stepper-value {
+  font-weight: 700;
+  font-size: 0.92rem;
+  min-width: 78px;
+  text-align: center;
+  color: var(--ink-primary);
+}
+
+.daycare-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.daycare-stamp {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 64px;
+  padding: 8px 6px;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.daycare-stamp-num {
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.daycare-stamp.is-used {
+  border-style: solid;
+  border-color: var(--sage-600, #3E6254);
+  background: rgba(62, 98, 84, 0.14);
+  color: var(--ink-primary);
+}
+
+.daycare-stamp.is-bonus {
+  border-color: var(--gold-500);
+  background: rgba(196, 152, 68, 0.12);
+}
+
+.daycare-stamp.is-bonus.is-used {
+  background: rgba(196, 152, 68, 0.28);
+  border-style: solid;
+}
+
+.daycare-stamp.is-next {
+  border-color: var(--navy-800);
+  box-shadow: 0 0 0 2px rgba(196, 152, 68, 0.35);
+}
+
+.daycare-stamp-tag {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
 }
 
 .passport-auto-strip {

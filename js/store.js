@@ -132,7 +132,7 @@ export const store = {
   healthSubTab: 'summary', // summary | records
   recordsSection: 'all', // all | vaccines | visits | expenses
   passportSubTab: 'booklet', // booklet | travel | vault
-  boardingSubTab: 'readiness', // readiness | directory | care
+  boardingSubTab: 'grooming', // grooming | readiness | directory | care
   remindersFilter: 'all', // all | pet id
   settings: loadSavedSettings(),
   pinnedDocIds: new Set(),

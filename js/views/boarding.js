@@ -10,6 +10,8 @@ import {
   evaluateBoardingReadiness,
   formatCurrency,
   formatDate,
+  formatDateDash,
+  normalizeDaycarePack,
   safeMapsHref,
   safeTelHref,
   todayISO,
@@ -18,17 +20,18 @@ import {
 export function renderBoardingView(store) {
   const pet = getActivePet();
   if (!pet) {
-    return `<div class="empty-state"><p>Select or add a pet to view boarding and care instructions.</p></div>`;
+    return `<div class="empty-state"><p>Select or add a pet to view grooming, daycare, and boarding details.</p></div>`;
   }
   const editable = canEditPet(pet);
-  const sub = store.boardingSubTab || 'readiness';
+  const validTabs = new Set(['grooming', 'readiness', 'directory', 'care']);
+  const sub = validTabs.has(store.boardingSubTab) ? store.boardingSubTab : 'grooming';
   const ownersText = (pet.owners || []).length ? `Owners: ${pet.owners.join(', ')}` : 'Family Pet';
 
   return `
     <header class="page-header">
       <div>
         <div class="eyebrow">${escapeHtml(ownersText)} · ${editable ? 'Editor' : 'View-Only'}</div>
-        <h1>${escapeHtml(pet.name)}’s Boarding &amp; Care Guide</h1>
+        <h1>${escapeHtml(pet.name)}’s Grooming, Daycare &amp; Boarding</h1>
       </div>
       <div class="page-header-actions">
         <button type="button" class="btn" data-action="print-pdf" data-pdf="kennel" data-pet-id="${escapeHtml(pet.id)}">
@@ -40,21 +43,238 @@ export function renderBoardingView(store) {
       </div>
     </header>
 
-    <div class="subtabs" role="tablist" aria-label="Boarding and care sections">
+    <div class="subtabs" role="tablist" aria-label="Grooming and boarding sections">
+      <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'grooming'}" data-action="subtab" data-group="boarding" data-tab="grooming">
+        Grooming &amp; Daycare
+      </button>
       <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'readiness'}" data-action="subtab" data-group="boarding" data-tab="readiness">
         Kennel Readiness &amp; Stays
       </button>
       <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'directory'}" data-action="subtab" data-group="boarding" data-tab="directory">
-        Boarding &amp; Groomers (${pet.boardingFacilities?.length || 0})
+        All Facilities (${pet.boardingFacilities?.length || 0})
       </button>
       <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'care'}" data-action="subtab" data-group="boarding" data-tab="care">
         Family Care Guide
       </button>
     </div>
 
+    ${sub === 'grooming' ? renderGroomingDaycareTab(pet, editable, store.settings) : ''}
     ${sub === 'readiness' ? renderReadinessTab(pet, editable, store.settings) : ''}
     ${sub === 'directory' ? renderDirectoryTab(pet, editable) : ''}
     ${sub === 'care' ? renderCareGuideTab(pet, editable) : ''}
+  `;
+}
+
+function renderGroomingDaycareTab(pet, editable, settings) {
+  const df = settings.dateFormat;
+  const pack = normalizeDaycarePack(pet.daycarePack);
+  const groomFacilities = (pet.boardingFacilities || []).filter((f) => {
+    const t = String(f.type || '').toLowerCase();
+    return t.includes('groom') || t.includes('daycare');
+  });
+  const defaultPlace =
+    pack.facilityName || groomFacilities[0]?.name || 'Daycare & Grooming';
+
+  const statusTone = pack.needsRenewal
+    ? 'fail'
+    : pack.inBonusZone
+      ? 'warn'
+      : pack.remainingDays <= 2
+        ? 'warn'
+        : 'pass';
+
+  const statusHeadline = pack.needsRenewal
+    ? `Pack complete — all ${pack.totalDays} days (${pack.paidDays} + ${pack.bonusDays} free) used! Time to buy the next pack.`
+    : pack.inBonusZone
+      ? `Using FREE Bonus Zone: ${pack.remainingDays} free day${pack.remainingDays === 1 ? '' : 's'} left before buying the next pack!`
+      : `${pack.remainingDays} day${pack.remainingDays === 1 ? '' : 's'} left (${pack.paidRemaining} paid + ${pack.bonusRemaining} free bonus) before next pack.`;
+
+  const slots = Array.from({ length: pack.totalDays }, (_, idx) => {
+    const num = idx + 1;
+    const isBonus = num > pack.paidDays;
+    const isUsed = num <= pack.usedDays;
+    const isNext = num === pack.usedDays + 1;
+    return `
+      <div class="daycare-stamp ${isUsed ? 'is-used' : ''} ${isBonus ? 'is-bonus' : ''} ${isNext ? 'is-next' : ''}" title="${isBonus ? 'Free Bonus Day' : `Paid Day ${num}`}">
+        <span class="daycare-stamp-num">${isUsed ? '✓' : num}</span>
+        <span class="daycare-stamp-tag">${isBonus ? 'FREE +1' : isUsed ? 'Logged' : `Day ${num}`}</span>
+      </div>
+    `;
+  }).join('');
+
+  const checkIns = [...(pack.checkIns || [])].sort((a, b) =>
+    (b.date || '').localeCompare(a.date || '')
+  );
+
+  return `
+    <section class="card daycare-hero-card" role="tabpanel" aria-label="Daycare Check-In Counter">
+      <div class="card-header">
+        <div>
+          <div class="eyebrow">${escapeHtml(defaultPlace)} · ${pack.paidDays} + ${pack.bonusDays} Free Pack</div>
+          <h2>Daycare Check-In Counter</h2>
+          <p class="card-subtitle">
+            Log every daycare drop-off so you always know days logged vs. days left before buying the next pack.
+          </p>
+        </div>
+        ${
+          editable
+            ? `<div style="display:flex; gap:8px; flex-wrap:wrap;">
+                 <button type="button" class="btn btn-primary" data-action="daycare-checkin" ${pack.needsRenewal ? 'disabled' : ''}>
+                   ${icon('check')} Check In Today (+1)
+                 </button>
+                 <button type="button" class="btn btn-sm" data-action="open-modal" data-modal="daycare-pack-form">
+                   ${icon('edit')} Set Counter / Pack
+                 </button>
+               </div>`
+            : ''
+        }
+      </div>
+
+      <section class="grid-metrics" style="margin-bottom:14px;">
+        <div class="metric-card">
+          <span class="metric-label">Logged In</span>
+          <span class="metric-value tabular" id="daycare-used-metric">${pack.usedDays} / ${pack.totalDays}</span>
+          <span class="metric-note">${pack.paidDays} paid + ${pack.bonusDays} free</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Days Left</span>
+          <span class="metric-value tabular" id="daycare-left-metric">${pack.remainingDays}</span>
+          <span class="metric-note">${pack.paidRemaining} paid · ${pack.bonusRemaining} free left</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Pack Status</span>
+          <span class="metric-value" style="font-size:1.1rem;">${pack.needsRenewal ? 'Buy Next Pack' : pack.inBonusZone ? 'Free Day Left' : 'Active Pack'}</span>
+          <span class="metric-note">${pack.packPurchasedDate ? `Started ${escapeHtml(formatDateDash(pack.packPurchasedDate))}` : 'Current 10+1 cycle'}</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Packs Completed</span>
+          <span class="metric-value tabular">${pack.packsCompleted}</span>
+          <span class="metric-note">Full 11-day cycles finished</span>
+        </div>
+      </section>
+
+      <div class="readiness-banner ${statusTone}" style="margin-bottom:14px;">
+        <div>
+          <strong>${escapeHtml(statusHeadline)}</strong>
+        </div>
+        <span class="badge ${statusTone === 'pass' ? 'badge-ok' : statusTone === 'warn' ? 'badge-warn' : 'badge-danger'}">
+          ${pack.usedDays} USED · ${pack.remainingDays} LEFT
+        </span>
+      </div>
+
+      ${
+        editable
+          ? `<div class="daycare-counter-bar">
+               <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                 <span style="font-size:0.88rem; font-weight:600; color:var(--ink-secondary);">Adjust Check-In Count:</span>
+                 <div class="daycare-stepper">
+                   <button type="button" class="btn btn-sm btn-ghost" data-action="daycare-step" data-delta="-1" ${pack.usedDays <= 0 ? 'disabled' : ''} aria-label="Decrease check-in count">−1</button>
+                   <span class="daycare-stepper-value tabular" id="daycare-stepper-val">${pack.usedDays} / ${pack.totalDays}</span>
+                   <button type="button" class="btn btn-sm btn-ghost" data-action="daycare-step" data-delta="1" ${pack.usedDays >= pack.totalDays ? 'disabled' : ''} aria-label="Increase check-in count">+1</button>
+                 </div>
+               </div>
+               <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                 <button type="button" class="btn btn-sm ${pack.needsRenewal ? 'btn-primary' : ''}" data-action="daycare-reset-pack">
+                   ${icon('refresh')} Start New ${pack.paidDays}+${pack.bonusDays} Pack
+                 </button>
+               </div>
+             </div>`
+          : ''
+      }
+
+      <div class="daycare-pack-grid" aria-label="10 plus 1 daycare punch card">
+        ${slots}
+      </div>
+
+      <div style="margin-top:16px; padding-top:12px; border-top:1px dashed var(--border-subtle);">
+        <h3 style="margin-bottom:8px;">Recent Daycare Check-Ins (${checkIns.length})</h3>
+        ${
+          checkIns.length
+            ? `<div class="record-list">
+                 ${checkIns
+                   .slice(0, 12)
+                   .map(
+                     (c) => `
+                     <div class="record-row">
+                       <div class="record-row-main">
+                         <div class="record-row-title">
+                           <span class="tabular">${escapeHtml(formatDate(c.date, df))}</span>
+                           ${c.isBonusDay ? `<span class="badge badge-gold">Free +1 Bonus Day</span>` : `<span class="badge badge-ok">Pack Check-In</span>`}
+                         </div>
+                         <div class="record-row-meta">
+                           <span>${escapeHtml(c.facilityName || defaultPlace)}</span>
+                           ${c.note ? `<span>· ${escapeHtml(c.note)}</span>` : ''}
+                         </div>
+                       </div>
+                       ${
+                         editable
+                           ? `<button type="button" class="btn btn-sm btn-ghost" data-action="daycare-delete-checkin" data-checkin-id="${escapeHtml(c.id)}" aria-label="Undo check-in">
+                                ${icon('trash')}
+                              </button>`
+                           : ''
+                       }
+                     </div>`
+                   )
+                   .join('')}
+               </div>`
+            : `<p class="muted" style="font-size:0.86rem;">No check-in dates logged for this pack yet. Tap <strong>Check In Today (+1)</strong> at drop-off.</p>`
+        }
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Groomers &amp; Doggy Daycare Contacts</h2>
+          <p class="card-subtitle">Saved grooming salons and daycare centers for ${escapeHtml(pet.name)}.</p>
+        </div>
+        ${
+          editable
+            ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-modal" data-modal="facility-form">
+                 ${icon('plus')} Add Groomer / Daycare
+               </button>`
+            : ''
+        }
+      </div>
+
+      ${
+        groomFacilities.length
+          ? `<div class="grid-2">
+               ${groomFacilities
+                 .map((f) => {
+                   const tel = safeTelHref(f.phone);
+                   const maps = safeMapsHref(f.address);
+                   return `
+                     <article class="record-row" style="flex-direction:column; gap:10px;">
+                       <div style="display:flex; width:100%; justify-content:space-between; align-items:flex-start;">
+                         <div>
+                           <span class="badge badge-gold">${escapeHtml(f.type || 'Groomer')}</span>
+                           <h3 style="margin-top:6px;">${escapeHtml(f.name)}</h3>
+                         </div>
+                         ${
+                           editable
+                             ? `<button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="boardingFacilities" data-item-id="${escapeHtml(f.id)}" aria-label="Delete facility">
+                                  ${icon('trash')}
+                                </button>`
+                             : ''
+                         }
+                       </div>
+                       <div class="record-row-meta" style="flex-direction:column; gap:4px;">
+                         ${f.hours ? `<span><strong>Hours:</strong> ${escapeHtml(f.hours)}</span>` : ''}
+                         ${f.address ? `<span><strong>Address:</strong> ${escapeHtml(f.address)}</span>` : ''}
+                         ${f.notes ? `<span class="field-hint">${escapeHtml(f.notes)}</span>` : ''}
+                       </div>
+                       <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                         ${tel ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(tel)}">${icon('phone')} Call</a>` : ''}
+                         ${maps ? `<a class="btn btn-sm" href="${escapeHtml(maps)}" target="_blank" rel="noopener noreferrer">${icon('mapPin')} Directions</a>` : ''}
+                       </div>
+                     </article>`;
+                 })
+                 .join('')}
+             </div>`
+          : `<div class="empty-state"><p>No groomer or daycare added yet. Tap <strong>+ Add Groomer / Daycare</strong> above.</p></div>`
+      }
+    </section>
   `;
 }
 

@@ -26,6 +26,7 @@ import {
 import {
   escapeHtml,
   fromStoredLbs,
+  normalizeDaycarePack,
   parseISODate,
   SHORT_MONTHS,
   toStoredLbs,
@@ -198,6 +199,8 @@ export function openModal(modalType, opts = {}, showToast = () => {}) {
       return openFacilityModal(pet, showToast);
     case 'stay-form':
       return openStayModal(pet, showToast);
+    case 'daycare-pack-form':
+      return openDaycarePackModal(pet, showToast);
     case 'care-form':
       return openCareModal(pet, showToast);
     case 'upload-doc':
@@ -452,6 +455,7 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
           expenses: [],
           boardingFacilities: [],
           boardingStays: [],
+          daycarePack: { paidDays: 10, bonusDays: 1, usedDays: 0, packsCompleted: 0, checkIns: [] },
           careGuide: {},
           documents: [],
         }),
@@ -1278,5 +1282,86 @@ function resizeImageToDataURL(file, maxSize = 640) {
       reject(err);
     };
     img.src = url;
+  });
+}
+
+function openDaycarePackModal(pet, showToast) {
+  const pack = normalizeDaycarePack(pet.daycarePack);
+  const groomOpts = (pet.boardingFacilities || [])
+    .map((f) => `<option value="${escapeHtml(f.name)}"></option>`)
+    .join('');
+
+  const html = `
+    <form id="modal-form" class="dialog-form">
+      <div class="dialog-body">
+        <div class="form-grid">
+          <div class="field full">
+            <label for="dc-facility">Daycare / Grooming Facility Name</label>
+            <input id="dc-facility" name="facilityName" list="dc-fac-list" value="${escapeHtml(pack.facilityName)}" placeholder="e.g., Paws &amp; Suds Grooming Studio">
+            <datalist id="dc-fac-list">${groomOpts}</datalist>
+          </div>
+          <div class="field">
+            <label for="dc-paid">Paid Days in Pack *</label>
+            <input id="dc-paid" name="paidDays" type="number" min="1" max="60" required value="${pack.paidDays}">
+          </div>
+          <div class="field">
+            <label for="dc-bonus">Free Bonus Days (+1 Free)</label>
+            <input id="dc-bonus" name="bonusDays" type="number" min="0" max="20" required value="${pack.bonusDays}">
+          </div>
+          <div class="field">
+            <label for="dc-used">Days Logged / Checked In So Far *</label>
+            <input id="dc-used" name="usedDays" type="number" min="0" max="80" required value="${pack.usedDays}">
+            <span class="field-hint">Set the exact number of days already used out of the total pack.</span>
+          </div>
+          <div class="field">
+            <label for="dc-packs">Completed Packs History</label>
+            <input id="dc-packs" name="packsCompleted" type="number" min="0" value="${pack.packsCompleted}">
+          </div>
+          <div class="field full">
+            <label>Pack Purchased / Started Date (DD / MMM / YYYY)</label>
+            ${renderDateDropdown('packPurchasedDate', pack.packPurchasedDate || todayISO(), { required: false, minYear: 2022, maxYear: 2034 })}
+          </div>
+        </div>
+      </div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
+      <div class="dialog-footer">
+        <button type="button" class="btn" data-dialog-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">${icon('check')} OK · Save Counter</button>
+      </div>
+    </form>
+  `;
+
+  const dlg = showDialogHTML(`Daycare & Grooming Pack Counter — ${pet.name}`, html);
+  dlg.querySelector('#modal-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearDialogError(dlg);
+    const fd = new FormData(e.currentTarget);
+    const paidDays = Math.max(1, Number.parseInt(fd.get('paidDays'), 10) || 10);
+    const bonusDays = Math.max(0, Number.parseInt(fd.get('bonusDays'), 10) ?? 1);
+    const totalDays = paidDays + bonusDays;
+    const rawUsed = Number.parseInt(fd.get('usedDays'), 10);
+    if (Number.isNaN(rawUsed) || rawUsed < 0 || rawUsed > totalDays) {
+      showDialogError(dlg, `Logged days must be between 0 and ${totalDays} (${paidDays} + ${bonusDays} free).`);
+      return;
+    }
+    try {
+      const purchased = readDateDropdown(fd, 'packPurchasedDate', 'Pack Purchased Date', false);
+      await savePet({
+        ...pet,
+        daycarePack: {
+          facilityName: String(fd.get('facilityName') || '').trim(),
+          paidDays,
+          bonusDays,
+          usedDays: rawUsed,
+          packsCompleted: Math.max(0, Number.parseInt(fd.get('packsCompleted'), 10) || 0),
+          packPurchasedDate: purchased,
+          checkIns: pack.checkIns,
+        },
+      });
+      closeDialog();
+      showToast(`Daycare counter saved: ${rawUsed}/${totalDays} used (${totalDays - rawUsed} left).`);
+    } catch (err) {
+      showDialogError(dlg, err?.message || 'Could not save daycare pack counter.');
+    }
   });
 }

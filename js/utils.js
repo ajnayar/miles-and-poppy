@@ -554,7 +554,7 @@ const CORE_VACCINE_FAMILIES = new Set(['rabies', 'dhpp', 'fvrcp', 'felv', 'borde
  * picks the latest/active record per vaccine family, prioritizing Core + upcoming/overdue boosters.
  * @param {object} pet
  */
-export function getSummaryVaccines(pet) {
+export function getSummaryVaccines(pet, baseISO = todayISO()) {
   const list = Array.isArray(pet?.vaccines) ? pet.vaccines : [];
   const byFamily = new Map();
   for (const v of list) {
@@ -576,19 +576,176 @@ export function getSummaryVaccines(pet) {
   }
 
   return Array.from(byFamily.entries())
-    .map(([family, vax]) => ({
-      ...vax,
-      _family: family,
-      _isCore: CORE_VACCINE_FAMILIES.has(family),
-    }))
+    .map(([family, vax]) => {
+      const days = vax.nextDueDate ? daysUntil(vax.nextDueDate, baseISO) : null;
+      const isActive = days === null ? true : days >= 0;
+      return {
+        ...vax,
+        _family: family,
+        _isCore: CORE_VACCINE_FAMILIES.has(family),
+        _isActive: isActive,
+        _daysLeft: days,
+      };
+    })
     .filter((v) => v._isCore || Boolean(v.nextDueDate))
     .sort((a, b) => {
+      if (a._isActive !== b._isActive) return a._isActive ? -1 : 1;
       if (Boolean(a.nextDueDate) !== Boolean(b.nextDueDate)) {
         return a.nextDueDate ? -1 : 1;
       }
       if (a._isCore !== b._isCore) return a._isCore ? -1 : 1;
       return (a.nextDueDate || '9999').localeCompare(b.nextDueDate || '9999');
     });
+}
+
+/**
+ * Build dynamic year tabs for Health Hub: present year (e.g. 2026), -1 (2025), -2 (2024), and '> 3 years'.
+ * @param {string} [baseISO]
+ */
+export function getHealthYearTabs(baseISO = todayISO()) {
+  const dt = parseISODate(baseISO) || new Date();
+  const y = dt.getFullYear();
+  return [
+    { id: `year:${y}`, label: String(y), bucket: y },
+    { id: `year:${y - 1}`, label: String(y - 1), bucket: y - 1 },
+    { id: `year:${y - 2}`, label: String(y - 2), bucket: y - 2 },
+    { id: 'year:older', label: '> 3 years', bucket: 'older', olderThanYear: y - 2 },
+  ];
+}
+
+/**
+ * Segregate vaccinations by year bucket. A multi-year vaccine given in 2024 valid until 2027
+ * appears in 2024, 2025, and 2026 as 'Active' with its Next Due Date.
+ * @param {object} pet
+ * @param {number | 'older'} bucket
+ * @param {string} [baseISO]
+ */
+export function getVaccinesForYearBucket(pet, bucket, baseISO = todayISO()) {
+  const dt = parseISODate(baseISO) || new Date();
+  const currentYear = dt.getFullYear();
+  const cutoffYear = currentYear - 2;
+  const list = Array.isArray(pet?.vaccines) ? pet.vaccines : [];
+  const results = [];
+
+  for (const v of list) {
+    const gDt = parseISODate(v.dateGiven);
+    const dDt = parseISODate(v.nextDueDate);
+    const givenYear = gDt ? gDt.getFullYear() : null;
+    const dueYear = dDt ? dDt.getFullYear() : null;
+    const days = v.nextDueDate ? daysUntil(v.nextDueDate, baseISO) : null;
+
+    if (bucket === 'older') {
+      const inOlder =
+        (givenYear !== null && givenYear < cutoffYear) ||
+        (givenYear === null && (!dueYear || dueYear < cutoffYear));
+      if (!inOlder) continue;
+
+      let yearStatusLabel = 'Completed';
+      let yearBadgeClass = 'badge-neutral';
+      if (days !== null) {
+        if (days >= 0) {
+          yearStatusLabel = 'Active';
+          yearBadgeClass = 'badge-ok';
+        } else {
+          yearStatusLabel = 'Expired';
+          yearBadgeClass = 'badge-neutral';
+        }
+      }
+      results.push({
+        ...v,
+        _carriedForward: false,
+        _givenYear: givenYear,
+        _dueYear: dueYear,
+        _daysLeft: days,
+        _yearStatusLabel: yearStatusLabel,
+        _yearBadgeClass: yearBadgeClass,
+      });
+      continue;
+    }
+
+    const targetYear = Number(bucket);
+    const matchesGivenYear = givenYear === targetYear;
+    const carriedForward =
+      givenYear !== null && givenYear < targetYear && dueYear !== null && dueYear >= targetYear;
+    const matchesDueOnly = givenYear === null && dueYear === targetYear;
+    if (!matchesGivenYear && !carriedForward && !matchesDueOnly) continue;
+
+    let yearStatusLabel = 'Completed / Series';
+    let yearBadgeClass = 'badge-neutral';
+    if (dueYear !== null) {
+      if (targetYear < currentYear) {
+        if (dueYear > targetYear || (dueYear === targetYear && days !== null && days >= 0)) {
+          yearStatusLabel = 'Active';
+          yearBadgeClass = 'badge-ok';
+        } else if (dueYear === targetYear) {
+          yearStatusLabel = `Due in ${targetYear}`;
+          yearBadgeClass = 'badge-warn';
+        } else {
+          yearStatusLabel = 'Expired';
+          yearBadgeClass = 'badge-neutral';
+        }
+      } else if (days !== null && days >= 0) {
+        yearStatusLabel = 'Active';
+        yearBadgeClass = 'badge-ok';
+      } else if (days !== null) {
+        yearStatusLabel = `Overdue ${Math.abs(days)}d`;
+        yearBadgeClass = 'badge-danger';
+      }
+    }
+
+    results.push({
+      ...v,
+      _carriedForward: carriedForward,
+      _givenYear: givenYear,
+      _dueYear: dueYear,
+      _daysLeft: days,
+      _yearStatusLabel: yearStatusLabel,
+      _yearBadgeClass: yearBadgeClass,
+    });
+  }
+
+  return results.sort((a, b) => {
+    const aAct = a._yearStatusLabel === 'Active';
+    const bAct = b._yearStatusLabel === 'Active';
+    if (aAct !== bAct) return aAct ? -1 : 1;
+    return (b.dateGiven || b.nextDueDate || '').localeCompare(a.dateGiven || a.nextDueDate || '');
+  });
+}
+
+/**
+ * Normalize a pet's Daycare / Grooming prepaid pack counter (default: 10 paid + 1 free = 11 days).
+ * @param {object} [pack]
+ */
+export function normalizeDaycarePack(pack = {}) {
+  const paidDays = Math.max(1, Number.parseInt(pack?.paidDays ?? 10, 10) || 10);
+  const bonusDays = Math.max(0, Number.parseInt(pack?.bonusDays ?? 1, 10) ?? 1);
+  const totalDays = paidDays + bonusDays;
+  const rawUsed =
+    pack?.usedDays !== undefined && pack?.usedDays !== null
+      ? Number.parseInt(pack.usedDays, 10)
+      : Array.isArray(pack?.checkIns)
+        ? pack.checkIns.length
+        : 0;
+  const usedDays = Math.min(totalDays, Math.max(0, Number.isNaN(rawUsed) ? 0 : rawUsed));
+  const remainingDays = Math.max(0, totalDays - usedDays);
+  const paidRemaining = Math.max(0, paidDays - usedDays);
+  const bonusRemaining = Math.max(0, remainingDays - paidRemaining);
+
+  return {
+    facilityName: String(pack?.facilityName || '').trim(),
+    paidDays,
+    bonusDays,
+    totalDays,
+    usedDays,
+    remainingDays,
+    paidRemaining,
+    bonusRemaining,
+    inBonusZone: bonusDays > 0 && remainingDays > 0 && remainingDays <= bonusDays,
+    needsRenewal: remainingDays === 0,
+    packsCompleted: Math.max(0, Number.parseInt(pack?.packsCompleted ?? 0, 10) || 0),
+    packPurchasedDate: normalizeStorageDate(pack?.packPurchasedDate) || '',
+    checkIns: Array.isArray(pack?.checkIns) ? pack.checkIns : [],
+  };
 }
 
 /**

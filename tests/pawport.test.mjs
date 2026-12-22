@@ -17,8 +17,11 @@ import {
   fromStoredLbs,
   getDueStatus,
   getEffectivePassportId,
+  getHealthYearTabs,
   getOtherVaccineClinics,
   getSummaryVaccines,
+  getVaccinesForYearBucket,
+  normalizeDaycarePack,
   normalizeStorageDate,
   parseISODate,
   toStoredLbs,
@@ -214,4 +217,85 @@ test('getSummaryVaccines prioritizes latest active core shots and getOtherVaccin
   const others = getOtherVaccineClinics(pet);
   assert.deepEqual(others, ['Happy Tails Rescue', 'City Pet urgent Care']);
 });
+
+test('getHealthYearTabs and getVaccinesForYearBucket segregate by year and carry multi-year active vaccines forward', () => {
+  const baseISO = '2026/12/21';
+  const tabs = getHealthYearTabs(baseISO);
+  assert.deepEqual(
+    tabs.map((t) => t.label),
+    ['2026', '2025', '2024', '> 3 years']
+  );
+
+  const pet = {
+    vaccines: [
+      {
+        id: 'vac_2024_multi',
+        name: 'Rabies (3-Year)',
+        dateGiven: '2024/05/10',
+        nextDueDate: '2027/05/10',
+      },
+      {
+        id: 'vac_2022_old',
+        name: 'Puppy DHPP',
+        dateGiven: '2022/08/15',
+        nextDueDate: '',
+      },
+      {
+        id: 'vac_2026_new',
+        name: 'Bordetella',
+        dateGiven: '2026/11/01',
+        nextDueDate: '2027/11/01',
+      },
+    ],
+  };
+
+  const in2026 = getVaccinesForYearBucket(pet, 2026, baseISO);
+  assert.equal(in2026.length, 2);
+  const rabies2026 = in2026.find((v) => v.id === 'vac_2024_multi');
+  assert.equal(rabies2026._yearStatusLabel, 'Active');
+  assert.equal(rabies2026._carriedForward, true);
+
+  const in2025 = getVaccinesForYearBucket(pet, 2025, baseISO);
+  assert.equal(in2025.length, 1);
+  assert.equal(in2025[0].id, 'vac_2024_multi');
+  assert.equal(in2025[0]._yearStatusLabel, 'Active');
+  assert.equal(in2025[0]._carriedForward, true);
+
+  const in2024 = getVaccinesForYearBucket(pet, 2024, baseISO);
+  assert.equal(in2024.length, 1);
+  assert.equal(in2024[0]._yearStatusLabel, 'Active');
+  assert.equal(in2024[0]._carriedForward, false);
+
+  const inOlder = getVaccinesForYearBucket(pet, 'older', baseISO);
+  assert.equal(inOlder.length, 1);
+  assert.equal(inOlder[0].id, 'vac_2022_old');
+});
+
+test('normalizeDaycarePack computes 10+1 free pack logged vs remaining counts cleanly', () => {
+  const empty = normalizeDaycarePack({});
+  assert.equal(empty.paidDays, 10);
+  assert.equal(empty.bonusDays, 1);
+  assert.equal(empty.totalDays, 11);
+  assert.equal(empty.usedDays, 0);
+  assert.equal(empty.remainingDays, 11);
+
+  const mid = normalizeDaycarePack({ paidDays: 10, bonusDays: 1, usedDays: 4 });
+  assert.equal(mid.usedDays, 4);
+  assert.equal(mid.remainingDays, 7);
+  assert.equal(mid.paidRemaining, 6);
+  assert.equal(mid.bonusRemaining, 1);
+  assert.equal(mid.inBonusZone, false);
+
+  const bonusDay = normalizeDaycarePack({ paidDays: 10, bonusDays: 1, usedDays: 10 });
+  assert.equal(bonusDay.remainingDays, 1);
+  assert.equal(bonusDay.paidRemaining, 0);
+  assert.equal(bonusDay.bonusRemaining, 1);
+  assert.equal(bonusDay.inBonusZone, true);
+  assert.equal(bonusDay.needsRenewal, false);
+
+  const done = normalizeDaycarePack({ paidDays: 10, bonusDays: 1, usedDays: 11 });
+  assert.equal(done.remainingDays, 0);
+  assert.equal(done.needsRenewal, true);
+});
+
 
