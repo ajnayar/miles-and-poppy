@@ -568,9 +568,14 @@ function renderMedsSection(pet, editable, settings) {
                          </div>
                          ${
                            editable
-                             ? `<button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="preventatives" data-item-id="${escapeHtml(p.id)}" aria-label="Delete preventative">
-                                  ${icon('trash')}
-                                </button>`
+                             ? `<div style="display:flex;gap:0.25rem;align-items:center;">
+                                  <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="preventative-form" data-id="${escapeHtml(p.id)}" aria-label="Edit preventative">
+                                    ${icon('edit')}
+                                  </button>
+                                  <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="preventatives" data-item-id="${escapeHtml(p.id)}" aria-label="Delete preventative">
+                                    ${icon('trash')}
+                                  </button>
+                                </div>`
                              : ''
                          }
                        </div>`;
@@ -589,9 +594,14 @@ function renderMedsSection(pet, editable, settings) {
           </div>
           ${
             editable
-              ? `<button type="button" class="btn btn-sm" data-action="open-modal" data-modal="med-form">
-                   ${icon('plus')} Add Med
-                 </button>`
+              ? `<div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                   <button type="button" class="btn btn-sm" data-action="open-modal" data-modal="health-flags-form">
+                     ${icon('edit')} Edit Flags
+                   </button>
+                   <button type="button" class="btn btn-sm" data-action="open-modal" data-modal="med-form">
+                     ${icon('plus')} Add Med
+                   </button>
+                 </div>`
               : ''
           }
         </div>
@@ -601,12 +611,26 @@ function renderMedsSection(pet, editable, settings) {
               <span class="p-label">Known Allergies</span>
               <div>${(pet.allergies || []).length ? pet.allergies.map((a) => `<span class="badge badge-danger" style="margin:3px 4px 0 0;">${escapeHtml(a)}</span>`).join('') : '<span class="muted">None recorded</span>'}</div>
             </div>
+            ${
+              editable
+                ? `<button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="health-flags-form" aria-label="Edit allergies and conditions">
+                     ${icon('edit')}
+                   </button>`
+                : ''
+            }
           </div>
           <div class="record-row">
             <div class="record-row-main">
               <span class="p-label">Ongoing Conditions &amp; Notes</span>
               <div>${(pet.conditions || []).length ? pet.conditions.map((c) => `<div style="margin-top:3px;">• ${escapeHtml(c)}</div>`).join('') : '<span class="muted">None recorded</span>'}</div>
             </div>
+            ${
+              editable
+                ? `<button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="health-flags-form" aria-label="Edit allergies and conditions">
+                     ${icon('edit')}
+                   </button>`
+                : ''
+            }
           </div>
           ${(pet.medications || [])
             .map(
@@ -624,9 +648,14 @@ function renderMedsSection(pet, editable, settings) {
                 </div>
                 ${
                   editable
-                    ? `<button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="medications" data-item-id="${escapeHtml(m.id)}" aria-label="Delete medication">
-                         ${icon('trash')}
-                       </button>`
+                    ? `<div style="display:flex;gap:0.25rem;align-items:center;">
+                         <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="med-form" data-id="${escapeHtml(m.id)}" aria-label="Edit medication">
+                           ${icon('edit')}
+                         </button>
+                         <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="medications" data-item-id="${escapeHtml(m.id)}" aria-label="Delete medication">
+                           ${icon('trash')}
+                         </button>
+                       </div>`
                     : ''
                 }
               </div>`
@@ -765,9 +794,14 @@ function renderVisitsTab(pet, editable, settings) {
                      </div>
                      ${
                        editable
-                         ? `<button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="visits" data-item-id="${escapeHtml(v.id)}" aria-label="Delete visit">
-                              ${icon('trash')}
-                            </button>`
+                         ? `<div style="display:flex;gap:0.25rem;align-items:center;">
+                              <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="visit-form" data-id="${escapeHtml(v.id)}" aria-label="Edit visit">
+                                ${icon('edit')}
+                              </button>
+                              <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="visits" data-item-id="${escapeHtml(v.id)}" aria-label="Delete visit">
+                                ${icon('trash')}
+                              </button>
+                            </div>`
                          : ''
                      }
                    </div>`
@@ -865,6 +899,9 @@ function renderExpensesTab(pet, editable, settings) {
                              editable
                                ? `<td>
                                     <div style="display:flex;gap:0.25rem;justify-content:flex-end;align-items:center;">
+                                      <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="expense-form" data-id="${escapeHtml(e.id)}" aria-label="Edit expense" title="Edit">
+                                        ${icon('edit')}
+                                      </button>
                                       <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="expense-repeat-form" data-id="${escapeHtml(e.id)}" title="Repeat Monthly">
                                         ${icon('calendar')} Repeat
                                       </button>

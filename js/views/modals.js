@@ -188,15 +188,17 @@ export function openModal(modalType, opts = {}, showToast = () => {}) {
     case 'vaccine-form':
       return openVaccineModal(pet, showToast, opts.existingId || null);
     case 'preventative-form':
-      return openPreventativeModal(pet, showToast);
+      return openPreventativeModal(pet, showToast, opts.existingId || null);
     case 'med-form':
-      return openMedModal(pet, showToast);
+      return openMedModal(pet, showToast, opts.existingId || null);
+    case 'health-flags-form':
+      return openHealthFlagsModal(pet, showToast);
     case 'vet-form':
       return openVetModal(pet, showToast, opts.existingId || null);
     case 'visit-form':
-      return openVisitModal(pet, showToast);
+      return openVisitModal(pet, showToast, opts.existingId || null);
     case 'expense-form':
-      return openExpenseModal(pet, showToast);
+      return openExpenseModal(pet, showToast, opts.existingId || null);
     case 'expense-repeat-form':
       return openRepeatExpenseModal(pet, opts.existingId || null, showToast);
     case 'titer-form':
@@ -691,12 +693,26 @@ function openVaccineModal(pet, showToast, existingId = null) {
   );
 }
 
-function openPreventativeModal(pet, showToast) {
+function openPreventativeModal(pet, showToast, existingId = null) {
   const species = pet.species || 'Dog';
   const catalog = getPreventativesForSpecies(species);
+  const existing = existingId ? (pet.preventatives || []).find((p) => p.id === existingId) : null;
+  const frequencies = [
+    'Monthly',
+    'Every 2 Months',
+    'Every 3 Months',
+    'Every 6 Months',
+    'Annual',
+    'One-Time / As Directed',
+  ];
+  if (existing?.frequency && !frequencies.includes(existing.frequency)) {
+    frequencies.unshift(existing.frequency);
+  }
 
   openSimpleListModal(
-    `Add ${species} Preventative / Dewormer — ${pet.name}`,
+    existing
+      ? `Edit ${species} Preventative / Dewormer — ${pet.name}`
+      : `Add ${species} Preventative / Dewormer — ${pet.name}`,
     `
       <div class="field full">
         <label>Quick-Select ${escapeHtml(species)} Preventative or Dewormer</label>
@@ -704,7 +720,7 @@ function openPreventativeModal(pet, showToast) {
           ${catalog
             .map(
               (p, idx) => `
-              <button type="button" class="quick-pill" data-catalog-idx="${idx}">
+              <button type="button" class="quick-pill ${existing?.name === p.name ? 'selected' : ''}" data-catalog-idx="${idx}">
                 ${escapeHtml(p.short)}
               </button>`
             )
@@ -714,7 +730,7 @@ function openPreventativeModal(pet, showToast) {
 
       <div class="field full">
         <label for="prev-name">Product / Treatment Name *</label>
-        <input id="prev-name" name="name" required list="prev-name-list" placeholder="e.g., Simparica Trio, Quad Dewormer (Panacur + Pyrantel)…">
+        <input id="prev-name" name="name" required list="prev-name-list" value="${escapeHtml(existing?.name || '')}" placeholder="e.g., Simparica Trio, Quad Dewormer (Panacur + Pyrantel)…">
         <datalist id="prev-name-list">
           ${catalog.map((p) => `<option value="${escapeHtml(p.name)}"></option>`).join('')}
         </datalist>
@@ -723,37 +739,34 @@ function openPreventativeModal(pet, showToast) {
       <div class="field">
         <label for="prev-freq">Frequency</label>
         <select id="prev-freq" name="frequency">
-          <option>Monthly</option>
-          <option>Every 2 Months</option>
-          <option>Every 3 Months</option>
-          <option>Every 6 Months</option>
-          <option>Annual</option>
-          <option>One-Time / As Directed</option>
+          ${frequencies
+            .map((f) => `<option ${(existing?.frequency || 'Monthly') === f ? 'selected' : ''}>${escapeHtml(f)}</option>`)
+            .join('')}
         </select>
       </div>
       <div class="field">
         <label for="prev-dose">Dosage</label>
-        <input id="prev-dose" name="dosage" placeholder="e.g., 1 chewable">
+        <input id="prev-dose" name="dosage" value="${escapeHtml(existing?.dosage || '')}" placeholder="e.g., 1 chewable">
       </div>
 
       <div class="field full">
         <label>Date Given / Last Given (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('lastGivenDate', todayISO(), { required: false, minYear: 2010, maxYear: 2030 })}
+        ${renderDateDropdown('lastGivenDate', existing ? existing.lastGivenDate || '' : todayISO(), { required: false, minYear: 2010, maxYear: 2030 })}
       </div>
 
       <div class="field full">
         <label>Next Due Date — Optional (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('nextDueDate', '', { required: false, minYear: 2020, maxYear: 2036 })}
+        ${renderDateDropdown('nextDueDate', existing?.nextDueDate || '', { required: false, minYear: 2020, maxYear: 2036 })}
         <span class="field-hint">Optional: leave blank for one-time rescue dewormers or completed treatments.</span>
       </div>
 
       <div class="field full">
         <label for="prev-notes">Notes</label>
-        <input id="prev-notes" name="notes" placeholder="e.g., Heartworm + flea/tick monthly or day-1 rescue dewormer">
+        <input id="prev-notes" name="notes" value="${escapeHtml(existing?.notes || '')}" placeholder="e.g., Heartworm + flea/tick monthly or day-1 rescue dewormer">
       </div>
     `,
     (fd) => ({
-      id: uid('prev'),
+      id: existing ? existing.id : uid('prev'),
       name: String(fd.get('name')).trim(),
       frequency: String(fd.get('frequency')),
       dosage: String(fd.get('dosage') || '').trim(),
@@ -782,31 +795,102 @@ function openPreventativeModal(pet, showToast) {
         if (freqSelect && item.defaultFrequency) freqSelect.value = item.defaultFrequency;
         if (doseInput && item.defaultDosage) doseInput.value = item.defaultDosage;
       });
-    }
+    },
+    existing?.id || null
   );
 }
 
-function openMedModal(pet, showToast) {
+function openMedModal(pet, showToast, existingId = null) {
+  const existing = existingId ? (pet.medications || []).find((m) => m.id === existingId) : null;
+  const isActive = existing ? existing.active !== false : true;
   openSimpleListModal(
-    `Add Medication / Supplement for ${pet.name}`,
+    existing ? `Edit Medication / Supplement — ${pet.name}` : `Add Medication / Supplement for ${pet.name}`,
     `
-      <div class="field full"><label>Medication Name *</label><input name="name" required></div>
-      <div class="field"><label>Dosage *</label><input name="dosage" required placeholder="e.g., 1 tablet"></div>
-      <div class="field"><label>Schedule</label><input name="schedule" placeholder="e.g., With dinner"></div>
-      <div class="field full"><label>Notes</label><textarea name="notes"></textarea></div>
+      <div class="field full"><label>Medication Name *</label><input name="name" required value="${escapeHtml(existing?.name || '')}"></div>
+      <div class="field"><label>Dosage *</label><input name="dosage" required value="${escapeHtml(existing?.dosage || '')}" placeholder="e.g., 1 tablet"></div>
+      <div class="field"><label>Schedule</label><input name="schedule" value="${escapeHtml(existing?.schedule || '')}" placeholder="e.g., With dinner"></div>
+      <div class="field">
+        <label>Status</label>
+        <select name="active">
+          <option value="true" ${isActive ? 'selected' : ''}>Active</option>
+          <option value="false" ${!isActive ? 'selected' : ''}>Completed</option>
+        </select>
+      </div>
+      <div class="field full"><label>Notes</label><textarea name="notes">${escapeHtml(existing?.notes || '')}</textarea></div>
     `,
     (fd) => ({
-      id: uid('med'),
+      id: existing ? existing.id : uid('med'),
       name: String(fd.get('name')).trim(),
       dosage: String(fd.get('dosage')).trim(),
       schedule: String(fd.get('schedule') || '').trim(),
-      active: true,
+      active: String(fd.get('active')) !== 'false',
       notes: String(fd.get('notes') || '').trim(),
     }),
     pet,
     'medications',
-    showToast
+    showToast,
+    null,
+    existing?.id || null
   );
+}
+
+function openHealthFlagsModal(pet, showToast) {
+  const fieldsHtml = `
+    <div class="field full">
+      <label for="hf-allergies">Known Allergies (comma-separated)</label>
+      <input id="hf-allergies" name="allergies" value="${escapeHtml((pet.allergies || []).join(', '))}" placeholder="e.g., Chicken meal, Bee stings">
+    </div>
+    <div class="field full">
+      <label for="hf-conditions">Ongoing Conditions &amp; Notes (one per line)</label>
+      <textarea id="hf-conditions" name="conditions" rows="4" placeholder="e.g., Mild seasonal allergies&#10;Sensitive stomach on rich treats">${escapeHtml((pet.conditions || []).join('\n'))}</textarea>
+    </div>
+  `;
+
+  const html = `
+    <form id="modal-form" class="dialog-form">
+      <div class="dialog-body"><div class="form-grid">${fieldsHtml}</div></div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
+      <div class="dialog-footer">
+        <button type="button" class="btn" data-dialog-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="modal-submit-btn">${icon('check')} OK · Save</button>
+      </div>
+    </form>
+  `;
+  const dlg = showDialogHTML(`Edit Allergies & Conditions — ${pet.name}`, html);
+
+  dlg.querySelector('#modal-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearDialogError(dlg);
+    const submitBtn = dlg.querySelector('#modal-submit-btn');
+    const restoreBtn = () => {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${icon('check')} OK · Save`;
+      }
+    };
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving…';
+    }
+
+    try {
+      const fd = new FormData(e.currentTarget);
+      const allergies = String(fd.get('allergies') || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const conditions = String(fd.get('conditions') || '')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      await savePet({ ...pet, allergies, conditions });
+      closeDialog();
+      showToast('Allergies & conditions updated.');
+    } catch (err) {
+      restoreBtn();
+      showDialogError(dlg, err?.message || 'Could not update health flags.');
+    }
+  });
 }
 
 function openVetModal(pet, showToast, existingId = null) {
@@ -843,35 +927,41 @@ function openVetModal(pet, showToast, existingId = null) {
   );
 }
 
-function openVisitModal(pet, showToast) {
+function openVisitModal(pet, showToast, existingId = null) {
+  const existing = existingId ? (pet.visits || []).find((v) => v.id === existingId) : null;
   const unit = store.settings.weightUnit;
   const lastLbs = [...(pet.visits || [])].reverse().find((v) => v.weightLbs)?.weightLbs;
   const suggested = lastLbs ? fromStoredLbs(lastLbs, unit) : '';
+  const weightVal =
+    existing && existing.weightLbs !== null && existing.weightLbs !== undefined && existing.weightLbs !== ''
+      ? fromStoredLbs(existing.weightLbs, unit)
+      : '';
+
   openSimpleListModal(
-    `Log Vet Visit for ${pet.name}`,
+    existing ? `Edit Vet Visit — ${pet.name}` : `Log Vet Visit for ${pet.name}`,
     `
       <div class="field full">
         <label>Visit Date * (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('date', todayISO(), { required: true, minYear: 2010, maxYear: 2030 })}
+        ${renderDateDropdown('date', existing ? existing.date || '' : todayISO(), { required: true, minYear: 2010, maxYear: 2030 })}
       </div>
-      <div class="field"><label>Recorded Weight (${escapeHtml(unit)})</label><input name="weight" type="number" step="0.1" placeholder="${suggested}"></div>
-      <div class="field"><label>Reason for Visit *</label><input name="reason" required placeholder="Annual exam, vaccination, ear check…"></div>
-      <div class="field"><label>Clinic</label><input name="clinic" value="${escapeHtml(pet.vets?.[0]?.clinic || '')}"></div>
-      <div class="field"><label>Veterinarian</label><input name="vet" value="${escapeHtml(pet.vets?.[0]?.name || '')}"></div>
-      <div class="field full"><label>Diagnosis / Summary</label><input name="diagnosis"></div>
+      <div class="field"><label>Recorded Weight (${escapeHtml(unit)})</label><input name="weight" type="number" step="0.1" value="${escapeHtml(weightVal)}" placeholder="${suggested}"></div>
+      <div class="field"><label>Reason for Visit *</label><input name="reason" required value="${escapeHtml(existing?.reason || '')}" placeholder="Annual exam, vaccination, ear check…"></div>
+      <div class="field"><label>Clinic</label><input name="clinic" value="${escapeHtml(existing ? existing.clinic || '' : pet.vets?.[0]?.clinic || '')}"></div>
+      <div class="field"><label>Veterinarian</label><input name="vet" value="${escapeHtml(existing ? existing.vet || '' : pet.vets?.[0]?.name || '')}"></div>
+      <div class="field full"><label>Diagnosis / Summary</label><input name="diagnosis" value="${escapeHtml(existing?.diagnosis || '')}"></div>
       <div class="field full">
         <label>Follow-up Date — Optional (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('followUpDate', '', { required: false, minYear: 2024, maxYear: 2034 })}
+        ${renderDateDropdown('followUpDate', existing?.followUpDate || '', { required: false, minYear: 2024, maxYear: 2034 })}
       </div>
-      <div class="field full"><label>Follow-up Reason</label><input name="followUpReason" placeholder="e.g., Recheck ear"></div>
-      <div class="field full"><label>Clinical Notes</label><textarea name="notes"></textarea></div>
+      <div class="field full"><label>Follow-up Reason</label><input name="followUpReason" value="${escapeHtml(existing?.followUpReason || '')}" placeholder="e.g., Recheck ear"></div>
+      <div class="field full"><label>Clinical Notes</label><textarea name="notes">${escapeHtml(existing?.notes || '')}</textarea></div>
     `,
     (fd) => {
-      const wRaw = fd.get('weight');
+      const wRaw = String(fd.get('weight') || '').trim();
       return {
-        id: uid('vis'),
+        id: existing ? existing.id : uid('vis'),
         date: readDateDropdown(fd, 'date', 'Visit Date', true),
-        weightLbs: wRaw ? toStoredLbs(Number(wRaw), unit) : null,
+        weightLbs: wRaw !== '' ? toStoredLbs(Number(wRaw), unit) : null,
         reason: String(fd.get('reason')).trim(),
         clinic: String(fd.get('clinic') || '').trim(),
         vet: String(fd.get('vet') || '').trim(),
@@ -883,27 +973,62 @@ function openVisitModal(pet, showToast) {
     },
     pet,
     'visits',
-    showToast
+    showToast,
+    null,
+    existing?.id || null
   );
 }
 
-function openExpenseModal(pet, showToast) {
+function openExpenseModal(pet, showToast, existingId = null) {
+  const existing = existingId ? (pet.expenses || []).find((e) => e.id === existingId) : null;
+  const categories = [
+    'Veterinary',
+    'Daycare & Grooming',
+    'Boarding',
+    'Medications',
+    'Travel & Passport',
+    'Grooming',
+    'Insurance Premium',
+  ];
+  if (existing?.category && !categories.includes(existing.category)) {
+    categories.unshift(existing.category);
+  }
+  const statuses = ['Not Claimed', 'Pending', 'Submitted', 'Approved', 'Reimbursed', 'Denied'];
+
   const fieldsHtml = `
     <div class="field full">
       <label>Date * (DD / MMM / YYYY)</label>
-      ${renderDateDropdown('date', todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
+      ${renderDateDropdown('date', existing ? existing.date || '' : todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
     </div>
-    <div class="field"><label>Category</label><select name="category"><option>Veterinary</option><option>Daycare &amp; Grooming</option><option>Boarding</option><option>Medications</option><option>Travel &amp; Passport</option><option>Grooming</option><option>Insurance Premium</option></select></div>
-    <div class="field"><label>Total Amount (${escapeHtml(store.settings.currency)}) *</label><input name="amount" type="number" step="0.01" min="0" required></div>
-    <div class="field full"><label>Vendor / Clinic *</label><input name="vendor" required></div>
-    <div class="field full"><label>Description *</label><input name="description" required></div>
-    <div class="field"><label>Insurance Claim Status</label><select name="claimStatus"><option>Not Claimed</option><option>Pending</option><option>Submitted</option><option>Approved</option><option>Reimbursed</option><option>Denied</option></select></div>
-    <div class="field"><label>Amount Reimbursed</label><input name="reimbursedAmount" type="number" step="0.01" min="0" value="0"></div>
-    <div class="field full">
-      <label>Repeat Monthly (additional months, 0 = one-time)</label>
-      <input name="repeatMonths" type="number" min="0" max="60" value="0">
-      <div class="field-hint">Optional: enter e.g. 11 to also add the next 11 months automatically on the same day of month.</div>
+    <div class="field">
+      <label>Category</label>
+      <select name="category">
+        ${categories
+          .map((c) => `<option ${existing?.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`)
+          .join('')}
+      </select>
     </div>
+    <div class="field"><label>Total Amount (${escapeHtml(store.settings.currency)}) *</label><input name="amount" type="number" step="0.01" min="0" value="${existing ? escapeHtml(existing.amount ?? 0) : ''}" required></div>
+    <div class="field full"><label>Vendor / Clinic *</label><input name="vendor" value="${escapeHtml(existing?.vendor || '')}" required></div>
+    <div class="field full"><label>Description *</label><input name="description" value="${escapeHtml(existing?.description || '')}" required></div>
+    <div class="field">
+      <label>Insurance Claim Status</label>
+      <select name="claimStatus">
+        ${statuses
+          .map((s) => `<option ${(existing?.claimStatus || 'Not Claimed') === s ? 'selected' : ''}>${escapeHtml(s)}</option>`)
+          .join('')}
+      </select>
+    </div>
+    <div class="field"><label>Amount Reimbursed</label><input name="reimbursedAmount" type="number" step="0.01" min="0" value="${escapeHtml(existing?.reimbursedAmount ?? 0)}"></div>
+    ${
+      existing
+        ? ''
+        : `<div class="field full">
+             <label>Repeat Monthly (additional months, 0 = one-time)</label>
+             <input name="repeatMonths" type="number" min="0" max="60" value="0">
+             <div class="field-hint">Optional: enter e.g. 11 to also add the next 11 months automatically on the same day of month.</div>
+           </div>`
+    }
   `;
 
   const html = `
@@ -916,7 +1041,7 @@ function openExpenseModal(pet, showToast) {
       </div>
     </form>
   `;
-  const dlg = showDialogHTML('Log Expense / Insurance Claim', html);
+  const dlg = showDialogHTML(existing ? 'Edit Expense / Insurance Claim' : 'Log Expense / Insurance Claim', html);
 
   dlg.querySelector('#modal-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -936,7 +1061,7 @@ function openExpenseModal(pet, showToast) {
     try {
       const fd = new FormData(e.currentTarget);
       const baseItem = {
-        id: uid('exp'),
+        id: existing ? existing.id : uid('exp'),
         date: readDateDropdown(fd, 'date', 'Expense Date', true),
         category: String(fd.get('category')),
         vendor: String(fd.get('vendor')).trim(),
@@ -944,10 +1069,19 @@ function openExpenseModal(pet, showToast) {
         amount: Number(fd.get('amount') || 0),
         claimStatus: String(fd.get('claimStatus')),
         reimbursedAmount: Number(fd.get('reimbursedAmount') || 0),
+        ...(existing?.sourceType ? { sourceType: existing.sourceType } : {}),
       };
-      const repeatMonths = Math.max(0, Math.min(60, Math.trunc(Number(fd.get('repeatMonths') || 0))));
       const existingList = pet.expenses || [];
 
+      if (existing) {
+        const nextList = existingList.map((entry) => (entry.id === existing.id ? baseItem : entry));
+        await savePet({ ...pet, expenses: nextList });
+        closeDialog();
+        showToast('Record updated — Pet Passport synced.');
+        return;
+      }
+
+      const repeatMonths = Math.max(0, Math.min(60, Math.trunc(Number(fd.get('repeatMonths') || 0))));
       if (repeatMonths === 0) {
         await savePet({ ...pet, expenses: [...existingList, baseItem] });
         closeDialog();
