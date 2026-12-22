@@ -367,7 +367,7 @@ export function createDemoData() {
           id: 'exp_dc_1',
           date: addDaysISO(today, -18),
           category: 'Daycare & Grooming',
-          vendor: 'Paws & Suds Grooming Studio',
+          vendor: 'Ilovedogs',
           description: 'Daycare 10+1 Free Pack (11 days total)',
           amount: 440.0,
           claimStatus: 'Not Claimed',
@@ -415,7 +415,7 @@ export function createDemoData() {
         },
       ],
       daycarePack: {
-        facilityName: 'Paws & Suds Grooming Studio',
+        facilityName: 'Ilovedogs',
         paidDays: 10,
         bonusDays: 1,
         usedDays: 3,
@@ -424,9 +424,9 @@ export function createDemoData() {
         packsCompleted: 1,
         packPurchasedDate: addDaysISO(today, -18),
         checkIns: [
-          { id: 'dc_1', date: addDaysISO(today, -14), facilityName: 'Paws & Suds Grooming Studio', isBonusDay: false, note: 'Full-day play & nail trim' },
-          { id: 'dc_2', date: addDaysISO(today, -9), facilityName: 'Paws & Suds Grooming Studio', isBonusDay: false, note: 'Daycare drop-off' },
-          { id: 'dc_3', date: addDaysISO(today, -3), facilityName: 'Paws & Suds Grooming Studio', isBonusDay: false, note: 'Bath & daycare' },
+          { id: 'dc_1', date: addDaysISO(today, -14), facilityName: 'Ilovedogs', isBonusDay: false, note: 'Full-day play & nail trim' },
+          { id: 'dc_2', date: addDaysISO(today, -9), facilityName: 'Ilovedogs', isBonusDay: false, note: 'Daycare drop-off' },
+          { id: 'dc_3', date: addDaysISO(today, -3), facilityName: 'Ilovedogs', isBonusDay: false, note: 'Bath & daycare' },
         ],
       },
       careGuide: {

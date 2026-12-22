@@ -1289,20 +1289,30 @@ function resizeImageToDataURL(file, maxSize = 640) {
   });
 }
 
+const DAYCARE_BOARDING_POINTS = [
+  'Radnor Veterinary Hospital',
+  'Bryn Mawr Veterinary Hospital',
+  'Ilovedogs',
+];
+
 function openDaycarePackModal(pet, showToast) {
   const pack = normalizeDaycarePack(pet.daycarePack);
-  const groomOpts = (pet.boardingFacilities || [])
-    .map((f) => `<option value="${escapeHtml(f.name)}"></option>`)
-    .join('');
+  const selectedPoint = DAYCARE_BOARDING_POINTS.includes(pack.facilityName)
+    ? pack.facilityName
+    : DAYCARE_BOARDING_POINTS[0];
 
   const html = `
     <form id="modal-form" class="dialog-form">
       <div class="dialog-body">
         <div class="form-grid">
           <div class="field full">
-            <label for="dc-facility">Daycare / Grooming Facility Name</label>
-            <input id="dc-facility" name="facilityName" list="dc-fac-list" value="${escapeHtml(pack.facilityName)}" placeholder="e.g., Paws &amp; Suds Grooming Studio">
-            <datalist id="dc-fac-list">${groomOpts}</datalist>
+            <label for="dc-facility">Boarding Point / Daycare *</label>
+            <select id="dc-facility" name="facilityName" required>
+              ${DAYCARE_BOARDING_POINTS.map(
+                (pt) =>
+                  `<option value="${escapeHtml(pt)}" ${selectedPoint === pt ? 'selected' : ''}>${escapeHtml(pt)}</option>`
+              ).join('')}
+            </select>
           </div>
           <div class="field">
             <label for="dc-paid">Paid Days in Pack *</label>
