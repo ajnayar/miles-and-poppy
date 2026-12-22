@@ -864,9 +864,14 @@ function renderExpensesTab(pet, editable, settings) {
                            ${
                              editable
                                ? `<td>
-                                    <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="expenses" data-item-id="${escapeHtml(e.id)}" aria-label="Delete expense">
-                                      ${icon('trash')}
-                                    </button>
+                                    <div style="display:flex;gap:0.25rem;justify-content:flex-end;align-items:center;">
+                                      <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="expense-repeat-form" data-id="${escapeHtml(e.id)}" title="Repeat Monthly">
+                                        ${icon('calendar')} Repeat
+                                      </button>
+                                      <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="expenses" data-item-id="${escapeHtml(e.id)}" aria-label="Delete expense">
+                                        ${icon('trash')}
+                                      </button>
+                                    </div>
                                   </td>`
                                : ''
                            }

@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 
 import {
   addDaysISO,
+  addMonthsISO,
   buildICS,
   buildPassportMRZ,
+  buildRecurringMonthlyExpenses,
   collectReminders,
   computeTravelWindows,
   daysUntil,
@@ -350,6 +352,46 @@ test('syncDaycarePackToExpenses automatically creates, updates, and preserves Fi
   );
   assert.equal(renewed.expenses.length, 3);
 });
+
+test('addMonthsISO handles year rollovers and clamps shorter months safely', () => {
+  assert.equal(addMonthsISO('2025/12/02', 1), '2026/01/02');
+  assert.equal(addMonthsISO('2025/12/02', 11), '2026/11/02');
+  assert.equal(addMonthsISO('2026/01/31', 1), '2026/02/28');
+  assert.equal(addMonthsISO('2024/01/31', 1), '2024/02/29');
+});
+
+test('buildRecurringMonthlyExpenses generates 11 monthly 2026 premiums and skips duplicates', () => {
+  const dec2025 = {
+    id: 'exp_dec',
+    date: '2025/12/02',
+    category: 'Insurance Premium',
+    vendor: 'Spot',
+    description: 'Pet Insurance',
+    amount: 60.91,
+    claimStatus: 'Not Claimed',
+    reimbursedAmount: 0,
+  };
+
+  const janStart = {
+    ...dec2025,
+    id: '',
+    date: addMonthsISO(dec2025.date, 1),
+  };
+
+  const firstRun = buildRecurringMonthlyExpenses(janStart, 11, [dec2025]);
+  assert.equal(firstRun.created.length, 11);
+  assert.equal(firstRun.skippedCount, 0);
+  assert.equal(firstRun.created[0].date, '2026/01/02');
+  assert.equal(firstRun.created[10].date, '2026/11/02');
+  assert.ok(firstRun.created.every((e) => e.amount === 60.91 && e.vendor === 'Spot'));
+  assert.equal(new Set(firstRun.created.map((e) => e.id)).size, 11);
+
+  // Repeating again skips all 11 existing months without creating duplicates
+  const duplicateRun = buildRecurringMonthlyExpenses(janStart, 11, [dec2025, ...firstRun.created]);
+  assert.equal(duplicateRun.created.length, 0);
+  assert.equal(duplicateRun.skippedCount, 11);
+});
+
 
 
 

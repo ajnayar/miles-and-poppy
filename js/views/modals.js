@@ -24,6 +24,8 @@ import {
   updateHouseholdSettings,
 } from '../store.js';
 import {
+  addMonthsISO,
+  buildRecurringMonthlyExpenses,
   escapeHtml,
   fromStoredLbs,
   normalizeDaycarePack,
@@ -195,6 +197,8 @@ export function openModal(modalType, opts = {}, showToast = () => {}) {
       return openVisitModal(pet, showToast);
     case 'expense-form':
       return openExpenseModal(pet, showToast);
+    case 'expense-repeat-form':
+      return openRepeatExpenseModal(pet, opts.existingId || null, showToast);
     case 'titer-form':
       return openTiterModal(pet, showToast);
     case 'travel-form':
@@ -884,34 +888,229 @@ function openVisitModal(pet, showToast) {
 }
 
 function openExpenseModal(pet, showToast) {
-  openSimpleListModal(
-    `Log Expense / Insurance Claim`,
-    `
-      <div class="field full">
-        <label>Date * (DD / MMM / YYYY)</label>
-        ${renderDateDropdown('date', todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
+  const fieldsHtml = `
+    <div class="field full">
+      <label>Date * (DD / MMM / YYYY)</label>
+      ${renderDateDropdown('date', todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
+    </div>
+    <div class="field"><label>Category</label><select name="category"><option>Veterinary</option><option>Daycare &amp; Grooming</option><option>Boarding</option><option>Medications</option><option>Travel &amp; Passport</option><option>Grooming</option><option>Insurance Premium</option></select></div>
+    <div class="field"><label>Total Amount (${escapeHtml(store.settings.currency)}) *</label><input name="amount" type="number" step="0.01" min="0" required></div>
+    <div class="field full"><label>Vendor / Clinic *</label><input name="vendor" required></div>
+    <div class="field full"><label>Description *</label><input name="description" required></div>
+    <div class="field"><label>Insurance Claim Status</label><select name="claimStatus"><option>Not Claimed</option><option>Pending</option><option>Submitted</option><option>Approved</option><option>Reimbursed</option><option>Denied</option></select></div>
+    <div class="field"><label>Amount Reimbursed</label><input name="reimbursedAmount" type="number" step="0.01" min="0" value="0"></div>
+    <div class="field full">
+      <label>Repeat Monthly (additional months, 0 = one-time)</label>
+      <input name="repeatMonths" type="number" min="0" max="60" value="0">
+      <div class="field-hint">Optional: enter e.g. 11 to also add the next 11 months automatically on the same day of month.</div>
+    </div>
+  `;
+
+  const html = `
+    <form id="modal-form" class="dialog-form">
+      <div class="dialog-body"><div class="form-grid">${fieldsHtml}</div></div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
+      <div class="dialog-footer">
+        <button type="button" class="btn" data-dialog-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="modal-submit-btn">${icon('check')} OK · Save</button>
       </div>
-      <div class="field"><label>Category</label><select name="category"><option>Veterinary</option><option>Daycare &amp; Grooming</option><option>Boarding</option><option>Medications</option><option>Travel &amp; Passport</option><option>Grooming</option><option>Insurance Premium</option></select></div>
-      <div class="field"><label>Total Amount (${escapeHtml(store.settings.currency)}) *</label><input name="amount" type="number" step="0.01" min="0" required></div>
-      <div class="field full"><label>Vendor / Clinic *</label><input name="vendor" required></div>
-      <div class="field full"><label>Description *</label><input name="description" required></div>
-      <div class="field"><label>Insurance Claim Status</label><select name="claimStatus"><option>Not Claimed</option><option>Pending</option><option>Submitted</option><option>Approved</option><option>Reimbursed</option><option>Denied</option></select></div>
-      <div class="field"><label>Amount Reimbursed</label><input name="reimbursedAmount" type="number" step="0.01" min="0" value="0"></div>
-    `,
-    (fd) => ({
-      id: uid('exp'),
-      date: readDateDropdown(fd, 'date', 'Expense Date', true),
-      category: String(fd.get('category')),
-      vendor: String(fd.get('vendor')).trim(),
-      description: String(fd.get('description')).trim(),
-      amount: Number(fd.get('amount') || 0),
-      claimStatus: String(fd.get('claimStatus')),
-      reimbursedAmount: Number(fd.get('reimbursedAmount') || 0),
-    }),
-    pet,
-    'expenses',
-    showToast
-  );
+    </form>
+  `;
+  const dlg = showDialogHTML('Log Expense / Insurance Claim', html);
+
+  dlg.querySelector('#modal-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearDialogError(dlg);
+    const submitBtn = dlg.querySelector('#modal-submit-btn');
+    const restoreBtn = () => {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${icon('check')} OK · Save`;
+      }
+    };
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving…';
+    }
+
+    try {
+      const fd = new FormData(e.currentTarget);
+      const baseItem = {
+        id: uid('exp'),
+        date: readDateDropdown(fd, 'date', 'Expense Date', true),
+        category: String(fd.get('category')),
+        vendor: String(fd.get('vendor')).trim(),
+        description: String(fd.get('description')).trim(),
+        amount: Number(fd.get('amount') || 0),
+        claimStatus: String(fd.get('claimStatus')),
+        reimbursedAmount: Number(fd.get('reimbursedAmount') || 0),
+      };
+      const repeatMonths = Math.max(0, Math.min(60, Math.trunc(Number(fd.get('repeatMonths') || 0))));
+      const existingList = pet.expenses || [];
+
+      if (repeatMonths === 0) {
+        await savePet({ ...pet, expenses: [...existingList, baseItem] });
+        closeDialog();
+        showToast('Record saved — Pet Passport auto-updated.');
+        return;
+      }
+
+      const { created, skippedCount } = buildRecurringMonthlyExpenses(
+        baseItem,
+        1 + repeatMonths,
+        existingList
+      );
+      if (!created.length) {
+        restoreBtn();
+        showDialogError(dlg, 'All of those monthly entries already exist in the Finance Ledger.');
+        return;
+      }
+      await savePet({ ...pet, expenses: [...existingList, ...created] });
+      closeDialog();
+      showToast(
+        `Added ${created.length} monthly expense${created.length === 1 ? '' : 's'}${skippedCount ? ` (${skippedCount} duplicate${skippedCount === 1 ? '' : 's'} skipped)` : ''}.`
+      );
+    } catch (err) {
+      restoreBtn();
+      showDialogError(dlg, err?.message || 'Could not save expense.');
+    }
+  });
+}
+
+function openRepeatExpenseModal(pet, existingId, showToast) {
+  const existing = existingId ? (pet.expenses || []).find((e) => e.id === existingId) : null;
+  if (!existing) {
+    showToast('Expense entry not found.', true);
+    return;
+  }
+
+  const defaultStartISO = addMonthsISO(existing.date, 1) || todayISO();
+  const categories = [
+    'Veterinary',
+    'Daycare & Grooming',
+    'Boarding',
+    'Medications',
+    'Travel & Passport',
+    'Grooming',
+    'Insurance Premium',
+  ];
+  if (existing.category && !categories.includes(existing.category)) {
+    categories.unshift(existing.category);
+  }
+  const statuses = ['Not Claimed', 'Pending', 'Submitted', 'Approved', 'Reimbursed', 'Denied'];
+
+  const fieldsHtml = `
+    <div class="field full">
+      <div class="field-hint">
+        Pre-filled from <strong>${escapeHtml(existing.vendor || existing.category)}</strong>. Adjust the start month or count below to generate consecutive monthly entries in one click (existing identical months are skipped automatically).
+      </div>
+    </div>
+    <div class="field full">
+      <label>Start Month Date * (DD / MMM / YYYY)</label>
+      ${renderDateDropdown('startDate', defaultStartISO, { required: true, minYear: 2015, maxYear: 2032 })}
+    </div>
+    <div class="field">
+      <label>Number of Monthly Entries *</label>
+      <input name="monthsCount" type="number" min="1" max="60" value="11" required>
+      <div class="field-hint">e.g. 11 adds 11 months from Start Date</div>
+    </div>
+    <div class="field">
+      <label>Total Amount (${escapeHtml(store.settings.currency)}) *</label>
+      <input name="amount" type="number" step="0.01" min="0" value="${escapeHtml(existing.amount ?? 0)}" required>
+    </div>
+    <div class="field">
+      <label>Category</label>
+      <select name="category">
+        ${categories
+          .map((c) => `<option ${c === existing.category ? 'selected' : ''}>${escapeHtml(c)}</option>`)
+          .join('')}
+      </select>
+    </div>
+    <div class="field">
+      <label>Insurance Claim Status</label>
+      <select name="claimStatus">
+        ${statuses
+          .map((s) => `<option ${s === (existing.claimStatus || 'Not Claimed') ? 'selected' : ''}>${escapeHtml(s)}</option>`)
+          .join('')}
+      </select>
+    </div>
+    <div class="field full">
+      <label>Vendor / Clinic *</label>
+      <input name="vendor" value="${escapeHtml(existing.vendor || '')}" required>
+    </div>
+    <div class="field full">
+      <label>Description *</label>
+      <input name="description" value="${escapeHtml(existing.description || '')}" required>
+    </div>
+    <div class="field">
+      <label>Amount Reimbursed</label>
+      <input name="reimbursedAmount" type="number" step="0.01" min="0" value="${escapeHtml(existing.reimbursedAmount ?? 0)}">
+    </div>
+  `;
+
+  const html = `
+    <form id="modal-form" class="dialog-form">
+      <div class="dialog-body"><div class="form-grid">${fieldsHtml}</div></div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
+      <div class="dialog-footer">
+        <button type="button" class="btn" data-dialog-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="modal-submit-btn">${icon('check')} Generate Monthly Entries</button>
+      </div>
+    </form>
+  `;
+  const dlg = showDialogHTML('Repeat Monthly Expense', html);
+
+  dlg.querySelector('#modal-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearDialogError(dlg);
+    const submitBtn = dlg.querySelector('#modal-submit-btn');
+    const restoreBtn = () => {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${icon('check')} Generate Monthly Entries`;
+      }
+    };
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Generating…';
+    }
+
+    try {
+      const fd = new FormData(e.currentTarget);
+      const startDate = readDateDropdown(fd, 'startDate', 'Start Month Date', true);
+      const monthsCount = Math.max(1, Math.min(60, Math.trunc(Number(fd.get('monthsCount') || 1))));
+      const baseEntry = {
+        id: '',
+        date: startDate,
+        category: String(fd.get('category')),
+        vendor: String(fd.get('vendor')).trim(),
+        description: String(fd.get('description')).trim(),
+        amount: Number(fd.get('amount') || 0),
+        claimStatus: String(fd.get('claimStatus')),
+        reimbursedAmount: Number(fd.get('reimbursedAmount') || 0),
+      };
+      const existingList = pet.expenses || [];
+      const { created, skippedCount } = buildRecurringMonthlyExpenses(
+        baseEntry,
+        monthsCount,
+        existingList
+      );
+      if (!created.length) {
+        restoreBtn();
+        showDialogError(dlg, 'All requested monthly entries already exist in the Finance Ledger.');
+        return;
+      }
+
+      await savePet({ ...pet, expenses: [...existingList, ...created] });
+      closeDialog();
+      showToast(
+        `Added ${created.length} monthly entr${created.length === 1 ? 'y' : 'ies'}${skippedCount ? ` (${skippedCount} already present, skipped)` : ''}.`
+      );
+    } catch (err) {
+      restoreBtn();
+      showDialogError(dlg, err?.message || 'Could not generate monthly entries.');
+    }
+  });
 }
 
 function openTiterModal(pet, showToast) {

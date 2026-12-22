@@ -853,3 +853,68 @@ export function getOtherVaccineClinics(pet) {
   }
   return others;
 }
+
+/**
+ * Add whole calendar months to an ISO date string (YYYY/MM/DD or YYYY-MM-DD),
+ * clamping days like 31 to the target month's last day, and return YYYY/MM/DD.
+ * @param {string} iso
+ * @param {number} months
+ * @returns {string}
+ */
+export function addMonthsISO(iso, months) {
+  const dt = parseISODate(iso);
+  if (!dt || !Number.isFinite(Number(months))) return '';
+  const offset = Math.trunc(Number(months));
+  const rawMonth = dt.getMonth() + offset;
+  const targetYear = dt.getFullYear() + Math.floor(rawMonth / 12);
+  const targetMonth = ((rawMonth % 12) + 12) % 12;
+  const lastDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const clampedDay = Math.min(dt.getDate(), lastDay);
+  return todayISO(new Date(targetYear, targetMonth, clampedDay));
+}
+
+function expenseDedupeKey(expense) {
+  const dateKey = normalizeStorageDate(expense?.date);
+  const cat = String(expense?.category || '').trim().toLowerCase();
+  const vendor = String(expense?.vendor || '').trim().toLowerCase();
+  const amount = Number(expense?.amount || 0).toFixed(2);
+  return `${dateKey}|${cat}|${vendor}|${amount}`;
+}
+
+/**
+ * Generate recurring monthly expense entries starting at `baseExpense.date`.
+ * `totalMonths` = total entries starting from `baseExpense.date` (e.g. 11 creates base + 10 more).
+ * Skips any month that already exists in `existingExpenses` with the same date, category, vendor, and amount.
+ * @param {object} baseExpense
+ * @param {number} totalMonths
+ * @param {object[]} [existingExpenses]
+ * @returns {{ created: object[], skippedCount: number }}
+ */
+export function buildRecurringMonthlyExpenses(baseExpense, totalMonths, existingExpenses = []) {
+  const count = Math.max(1, Math.min(60, Math.trunc(Number(totalMonths) || 1)));
+  const startISO = normalizeStorageDate(baseExpense?.date);
+  if (!startISO) return { created: [], skippedCount: 0 };
+
+  const existingKeys = new Set((existingExpenses || []).map(expenseDedupeKey));
+  const created = [];
+  let skippedCount = 0;
+
+  for (let i = 0; i < count; i += 1) {
+    const date = i === 0 ? startISO : addMonthsISO(startISO, i);
+    const entry = {
+      ...baseExpense,
+      id: i === 0 && baseExpense.id ? baseExpense.id : uid('exp'),
+      date,
+    };
+    const key = expenseDedupeKey(entry);
+    if (existingKeys.has(key)) {
+      skippedCount += 1;
+      continue;
+    }
+    existingKeys.add(key);
+    created.push(entry);
+  }
+
+  return { created, skippedCount };
+}
+
