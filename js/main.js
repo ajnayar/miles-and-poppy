@@ -36,6 +36,7 @@ import {
 } from './utils.js';
 import { renderAuthView } from './views/auth.js';
 import { renderBoardingView } from './views/boarding.js';
+import { renderFinanceView } from './views/finance.js';
 import { renderHealthView } from './views/health.js';
 import { openDocumentPreviewModal, openModal, showDialogError } from './views/modals.js';
 import { renderOverviewView } from './views/overview.js';
@@ -49,6 +50,7 @@ const NAV_ITEMS = [
   { id: 'overview', label: 'Family Hub', short: 'Hub', ic: 'home' },
   { id: 'health', label: 'Health Hub', short: 'Health', ic: 'heart' },
   { id: 'boarding', label: 'Grooming & Boarding', short: 'Grooming', ic: 'boarding' },
+  { id: 'finance', label: 'Finance', short: 'Finance', ic: 'dollar' },
   { id: 'reminders', label: 'Reminders', short: 'Alerts', ic: 'bell' },
   { id: 'passport', label: 'Pet Passport', short: 'Passport', ic: 'passport' },
   { id: 'settings', label: 'Settings', short: 'Settings', ic: 'settings' },
@@ -89,6 +91,8 @@ function renderActiveView() {
       return renderHealthView(store);
     case 'boarding':
       return renderBoardingView(store);
+    case 'finance':
+      return renderFinanceView(store);
     case 'reminders':
       return renderRemindersView(store);
     case 'settings':
@@ -356,7 +360,21 @@ function attachGlobalListeners() {
         const tab = btn.dataset.tab;
         if (group === 'passport') store.passportSubTab = tab;
         if (group === 'health') store.healthSubTab = tab;
+        if (group === 'health-summary') store.healthSummaryTab = tab;
+        if (group === 'health-vax-year') store.healthVaxYearTab = tab;
         if (group === 'boarding') store.boardingSubTab = tab;
+        notify();
+        return;
+      }
+
+      if (action === 'finance-year') {
+        store.financeYearFilter = btn.dataset.year || 'all';
+        notify();
+        return;
+      }
+
+      if (action === 'finance-category') {
+        store.financeCategoryFilter = btn.dataset.category || 'all';
         notify();
         return;
       }
@@ -676,9 +694,7 @@ function attachGlobalListeners() {
       }
 
       if (action === 'open-finance') {
-        store.activeView = 'health';
-        store.healthSubTab = 'records';
-        store.recordsSection = 'expenses';
+        store.activeView = 'finance';
         window.scrollTo({ top: 0, behavior: 'instant' });
         notify();
         return;

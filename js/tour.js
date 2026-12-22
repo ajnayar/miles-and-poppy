@@ -32,8 +32,8 @@ export const TOUR_STEPS = [
     subTab: 'summary',
     selector: '.subtabs[aria-label="Health sections"]',
     badge: '3 · Health Hub',
-    title: 'Summary, Yearly Tabs & Full Medical Records',
-    body: 'Check "Summary" for currently Active shots, browse yearly tabs (2026, 2025, 2024, > 3 years) where multi-year vaccines stay Active across valid years with Next Due Dates below, edit any vaccine inline, and open "Visits, Meds & Billing" for Weight charts and Insurance claims.',
+    title: 'Summary, Vet Visits & Medications/Vaccinations',
+    body: 'Check "Summary" (Active Vaccs, Medications, Last Vet Visit), review Weight charts in "Vet Visits", or open "Medications & Vaccinations" for yearly vaccine tabs (2026, 2025, 2024, > 3 years)—while "Finance" now has its own dedicated page.',
   },
   {
     id: 'grooming-daycare',

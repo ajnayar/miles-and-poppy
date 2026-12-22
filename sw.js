@@ -5,7 +5,7 @@
    Sign Out & Wipe Cache clears everything deterministically).
    ========================================================================== */
 
-const SHELL_CACHE = 'miles-poppy-shell-v18';
+const SHELL_CACHE = 'miles-poppy-shell-v19';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -36,6 +36,7 @@ const SHELL_ASSETS = [
   './js/views/overview.js',
   './js/views/passport.js',
   './js/views/health.js',
+  './js/views/finance.js',
   './js/views/boarding.js',
   './js/views/reminders.js',
   './js/views/settings.js',

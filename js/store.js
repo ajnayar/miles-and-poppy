@@ -128,9 +128,13 @@ export const store = {
   rootFolderId: null,
   familyFileId: null,
   activePetId: null,
-  activeView: 'overview', // overview | health | boarding | reminders | passport | settings
-  healthSubTab: 'summary', // summary | records
-  recordsSection: 'all', // all | vaccines | visits | expenses
+  activeView: 'overview', // overview | health | boarding | finance | reminders | passport | settings
+  healthSubTab: 'summary', // summary | visits | meds-vax
+  healthSummaryTab: 'active-vaccs', // active-vaccs | medications | last-visit
+  healthVaxYearTab: `year:${new Date().getFullYear()}`, // year:YYYY | year:older | all
+  financeYearFilter: 'all', // all | YYYY
+  financeCategoryFilter: 'all', // all | category name
+  recordsSection: 'all',
   passportSubTab: 'booklet', // booklet | travel | vault
   boardingSubTab: 'grooming', // grooming | readiness | directory | care
   remindersFilter: 'all', // all | pet id

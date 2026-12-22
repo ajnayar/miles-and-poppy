@@ -987,12 +987,18 @@ function openVisitModal(pet, showToast, existingId = null) {
 function openExpenseModal(pet, showToast, existingId = null) {
   const existing = existingId ? (pet.expenses || []).find((e) => e.id === existingId) : null;
   const categories = [
-    'Veterinary',
+    'Veterinary Care',
     'Daycare & Grooming',
+    'Pet Insurance',
+    'Online Pharmacy',
+    'Chewy Purchases',
+    'Uber Pet & Transport',
+    'Licenses & Microchip',
     'Boarding',
     'Medications',
     'Travel & Passport',
     'Grooming',
+    'Veterinary',
     'Insurance Premium',
   ];
   if (existing?.category && !categories.includes(existing.category)) {
@@ -1125,12 +1131,18 @@ function openRepeatExpenseModal(pet, existingId, showToast) {
 
   const defaultStartISO = addMonthsISO(existing.date, 1) || todayISO();
   const categories = [
-    'Veterinary',
+    'Veterinary Care',
     'Daycare & Grooming',
+    'Pet Insurance',
+    'Online Pharmacy',
+    'Chewy Purchases',
+    'Uber Pet & Transport',
+    'Licenses & Microchip',
     'Boarding',
     'Medications',
     'Travel & Passport',
     'Grooming',
+    'Veterinary',
     'Insurance Premium',
   ];
   if (existing.category && !categories.includes(existing.category)) {
