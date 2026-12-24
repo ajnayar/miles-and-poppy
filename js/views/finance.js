@@ -27,37 +27,108 @@ const BAR_PALETTE = [
   '#8C6239',
 ];
 
-function renderCategoryBarChartSVG(categoryTotals, totalSpent, currency) {
-  if (!categoryTotals.length || totalSpent <= 0) {
-    return `<p class="muted" style="padding:10px 0;">No expenses logged for this period.</p>`;
+function renderCategoryChartAndLedgers(categoryGroups, totalSpent, expandedCat, settings, editable) {
+  if (!categoryGroups.length) {
+    return `<div class="empty-state"><p>No expenses or insurance claims logged for this period.</p></div>`;
   }
 
-  const maxVal = Math.max(...categoryTotals.map((c) => c.sum), 1);
+  const maxVal = Math.max(...categoryGroups.map((c) => c.sum), 1);
 
   return `
-    <div class="finance-bar-list" role="img" aria-label="Horizontal bar chart of expenses by category">
-      ${categoryTotals
-        .map(({ cat, sum, count }, idx) => {
-          const pctWidth = Math.max(2, Math.round((sum / maxVal) * 100));
-          const pctShare = ((sum / totalSpent) * 100).toFixed(1);
+    <div class="finance-accordion-list" role="region" aria-label="Expense breakdown chart and category ledgers">
+      ${categoryGroups
+        .map(({ cat, items, sum, reimbursed, count }, idx) => {
+          const isOpen = expandedCat === cat;
+          const pctWidth = totalSpent > 0 ? Math.max(2, Math.round((sum / maxVal) * 100)) : 0;
+          const pctShare = totalSpent > 0 ? ((sum / totalSpent) * 100).toFixed(1) : '0.0';
           const color = BAR_PALETTE[idx % BAR_PALETTE.length];
           return `
-            <button
-              type="button"
-              class="finance-bar-row"
-              data-action="finance-toggle-cat"
-              data-category="${escapeHtml(cat)}"
-              title="Click to open ${escapeHtml(cat)} ledger"
-            >
-              <div class="finance-bar-label">
-                <span>${escapeHtml(cat)}</span>
-                <span class="field-hint">${count} item${count === 1 ? '' : 's'} · ${pctShare}%</span>
-              </div>
-              <div class="finance-bar-track">
-                <div class="finance-bar-fill" style="width:${pctWidth}%; background:${color};"></div>
-              </div>
-              <div class="finance-bar-amount tabular">${escapeHtml(formatCurrency(sum, currency))}</div>
-            </button>
+            <div class="finance-cat-block ${isOpen ? 'is-open' : ''}">
+              <button
+                type="button"
+                class="finance-bar-row"
+                data-action="finance-toggle-cat"
+                data-category="${escapeHtml(cat)}"
+                aria-expanded="${isOpen}"
+                title="Click to ${isOpen ? 'collapse' : 'open'} ${escapeHtml(cat)} ledger"
+              >
+                <div class="finance-bar-label">
+                  <span>${escapeHtml(cat)}</span>
+                  <span class="field-hint">${count} entr${count === 1 ? 'y' : 'ies'} · ${pctShare}%${reimbursed > 0 ? ` · ${escapeHtml(formatCurrency(reimbursed, settings.currency))} reimbursed` : ''}</span>
+                </div>
+                <div class="finance-bar-track">
+                  <div class="finance-bar-fill" style="width:${pctWidth}%; background:${color};"></div>
+                </div>
+                <div class="finance-bar-right">
+                  <span class="finance-bar-amount tabular">${escapeHtml(formatCurrency(sum, settings.currency))}</span>
+                  <span class="finance-cat-caret" aria-hidden="true">${isOpen ? '▴' : '▾'}</span>
+                </div>
+              </button>
+
+              ${
+                isOpen
+                  ? `<div class="finance-cat-drawer">
+                       <div class="table-wrap">
+                         <table class="data-table">
+                           <thead>
+                             <tr>
+                               <th>Date</th>
+                               <th>Vendor &amp; Description</th>
+                               <th>Amount</th>
+                               <th>Claim Status</th>
+                               <th>Reimbursed</th>
+                               ${editable ? '<th style="text-align:right;">Actions</th>' : ''}
+                             </tr>
+                           </thead>
+                           <tbody>
+                             ${items
+                               .map((e) => {
+                                 const claimBadge =
+                                   e.claimStatus === 'Reimbursed' || e.claimStatus === 'Approved'
+                                     ? 'badge-ok'
+                                     : e.claimStatus === 'Pending' || e.claimStatus === 'Submitted'
+                                       ? 'badge-warn'
+                                       : e.claimStatus === 'Denied'
+                                         ? 'badge-danger'
+                                         : 'badge-neutral';
+                                 return `
+                                   <tr>
+                                     <td class="tabular">${escapeHtml(formatDate(e.date, settings.dateFormat))}</td>
+                                     <td>
+                                       <strong>${escapeHtml(e.vendor)}</strong>
+                                       <div class="field-hint">${escapeHtml(e.description)}</div>
+                                     </td>
+                                     <td class="tabular"><strong>${escapeHtml(formatCurrency(e.amount, settings.currency))}</strong></td>
+                                     <td><span class="badge ${claimBadge}">${escapeHtml(e.claimStatus || 'Not Claimed')}</span></td>
+                                     <td class="tabular">${escapeHtml(formatCurrency(e.reimbursedAmount || 0, settings.currency))}</td>
+                                     ${
+                                       editable
+                                         ? `<td>
+                                              <div style="display:flex;gap:0.25rem;justify-content:flex-end;align-items:center;white-space:nowrap;">
+                                                <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="expense-form" data-id="${escapeHtml(e.id)}" aria-label="Edit expense" title="Edit">
+                                                  ${icon('edit')} Edit
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="expense-repeat-form" data-id="${escapeHtml(e.id)}" title="Repeat Monthly">
+                                                  ${icon('calendar')} Repeat
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="expenses" data-item-id="${escapeHtml(e.id)}" aria-label="Delete expense">
+                                                  ${icon('trash')}
+                                                </button>
+                                              </div>
+                                            </td>`
+                                         : ''
+                                     }
+                                   </tr>
+                                 `;
+                               })
+                               .join('')}
+                           </tbody>
+                         </table>
+                       </div>
+                     </div>`
+                  : ''
+              }
+            </div>
           `;
         })
         .join('')}
@@ -218,18 +289,8 @@ export function renderFinanceView(store) {
     <section class="card">
       <div class="card-header">
         <div>
-          <h2>Expense Breakdown Chart (${activeYear === 'all' ? 'All Years' : activeYear === currentYear ? `Current · ${escapeHtml(activeYear)}` : escapeHtml(activeYear)})</h2>
-          <p class="card-subtitle">Tap any bar below to expand that category’s detailed ledger.</p>
-        </div>
-      </div>
-      ${renderCategoryBarChartSVG(categoryGroups, totalSpent, settings.currency)}
-    </section>
-
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2>Categories &amp; Itemized Ledgers (${categoryGroups.length})</h2>
-          <p class="card-subtitle">Tap any category container below to open or close its detailed ledger.</p>
+          <h2>Expense Breakdown &amp; Itemized Ledgers (${activeYear === 'all' ? 'All Years' : activeYear === currentYear ? `Current · ${escapeHtml(activeYear)}` : escapeHtml(activeYear)})</h2>
+          <p class="card-subtitle">Tap any category bar below to expand or collapse its itemized ledger.</p>
         </div>
         ${
           editable
@@ -239,103 +300,7 @@ export function renderFinanceView(store) {
             : ''
         }
       </div>
-
-      ${
-        categoryGroups.length
-          ? `<div class="finance-accordion-list">
-               ${categoryGroups
-                 .map(({ cat, items, sum, reimbursed, count }) => {
-                   const isOpen = expandedCat === cat;
-                   const isDaycareCat = cat.toLowerCase().includes('daycare');
-                   return `
-                     <div class="finance-cat-block ${isOpen ? 'is-open' : ''}">
-                       <button
-                         type="button"
-                         class="finance-cat-pill"
-                         data-action="finance-toggle-cat"
-                         data-category="${escapeHtml(cat)}"
-                         aria-expanded="${isOpen}"
-                       >
-                         <div class="finance-cat-left">
-                           <span class="badge ${isDaycareCat ? 'badge-gold' : 'badge-neutral'}">${escapeHtml(cat)}</span>
-                           <span class="field-hint">${count} entr${count === 1 ? 'y' : 'ies'}${reimbursed > 0 ? ` · ${escapeHtml(formatCurrency(reimbursed, settings.currency))} reimbursed` : ''}</span>
-                         </div>
-                         <div class="finance-cat-right">
-                           <strong class="tabular">${escapeHtml(formatCurrency(sum, settings.currency))}</strong>
-                           <span class="finance-cat-caret" aria-hidden="true">${isOpen ? '▴' : '▾'}</span>
-                         </div>
-                       </button>
-
-                       ${
-                         isOpen
-                           ? `<div class="finance-cat-drawer">
-                                <div class="table-wrap">
-                                  <table class="data-table">
-                                    <thead>
-                                      <tr>
-                                        <th>Date</th>
-                                        <th>Vendor &amp; Description</th>
-                                        <th>Amount</th>
-                                        <th>Claim Status</th>
-                                        <th>Reimbursed</th>
-                                        ${editable ? '<th style="text-align:right;">Actions</th>' : ''}
-                                      </tr>
-                                    </thead>
-                                    <tbody>
-                                      ${items
-                                        .map((e) => {
-                                          const claimBadge =
-                                            e.claimStatus === 'Reimbursed' || e.claimStatus === 'Approved'
-                                              ? 'badge-ok'
-                                              : e.claimStatus === 'Pending' || e.claimStatus === 'Submitted'
-                                                ? 'badge-warn'
-                                                : e.claimStatus === 'Denied'
-                                                  ? 'badge-danger'
-                                                  : 'badge-neutral';
-                                          return `
-                                            <tr>
-                                              <td class="tabular">${escapeHtml(formatDate(e.date, settings.dateFormat))}</td>
-                                              <td>
-                                                <strong>${escapeHtml(e.vendor)}</strong>
-                                                <div class="field-hint">${escapeHtml(e.description)}</div>
-                                              </td>
-                                              <td class="tabular"><strong>${escapeHtml(formatCurrency(e.amount, settings.currency))}</strong></td>
-                                              <td><span class="badge ${claimBadge}">${escapeHtml(e.claimStatus || 'Not Claimed')}</span></td>
-                                              <td class="tabular">${escapeHtml(formatCurrency(e.reimbursedAmount || 0, settings.currency))}</td>
-                                              ${
-                                                editable
-                                                  ? `<td>
-                                                       <div style="display:flex;gap:0.25rem;justify-content:flex-end;align-items:center;white-space:nowrap;">
-                                                         <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="expense-form" data-id="${escapeHtml(e.id)}" aria-label="Edit expense" title="Edit">
-                                                           ${icon('edit')} Edit
-                                                         </button>
-                                                         <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="expense-repeat-form" data-id="${escapeHtml(e.id)}" title="Repeat Monthly">
-                                                           ${icon('calendar')} Repeat
-                                                         </button>
-                                                         <button type="button" class="btn btn-sm btn-ghost" data-action="delete-item" data-list="expenses" data-item-id="${escapeHtml(e.id)}" aria-label="Delete expense">
-                                                           ${icon('trash')}
-                                                         </button>
-                                                       </div>
-                                                     </td>`
-                                                  : ''
-                                              }
-                                            </tr>
-                                          `;
-                                        })
-                                        .join('')}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              </div>`
-                           : ''
-                       }
-                     </div>
-                   `;
-                 })
-                 .join('')}
-             </div>`
-          : `<div class="empty-state"><p>No expenses or insurance claims logged for this period.</p></div>`
-      }
+      ${renderCategoryChartAndLedgers(categoryGroups, totalSpent, expandedCat, settings, editable)}
     </section>
   `;
 }

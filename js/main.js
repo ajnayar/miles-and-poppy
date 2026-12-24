@@ -487,6 +487,15 @@ function attachGlobalListeners() {
         return;
       }
 
+      if (action === 'toggle-reminder-group') {
+        const group = btn.dataset.group;
+        if (group) {
+          store.remindersExpandedGroups[group] = !store.remindersExpandedGroups[group];
+          notify();
+        }
+        return;
+      }
+
       if (action === 'open-modal') {
         openModal(
           btn.dataset.modal,

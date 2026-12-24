@@ -19,6 +19,8 @@ export function renderRemindersView(store) {
   const month = filtered.filter((r) => r.days !== null && r.days > 7 && r.days <= 30);
   const later = filtered.filter((r) => r.days !== null && r.days > 30);
 
+  const expandedGroups = store.remindersExpandedGroups || {};
+
   return `
     <header class="page-header">
       <div>
@@ -51,10 +53,10 @@ export function renderRemindersView(store) {
         .join('')}
     </div>
 
-    ${renderReminderGroup('Overdue', overdue, 'badge-danger', settings.dateFormat)}
-    ${renderReminderGroup('Due Within 7 Days', week, 'badge-warn', settings.dateFormat)}
-    ${renderReminderGroup('Due Within 30 Days', month, 'badge-gold', settings.dateFormat)}
-    ${renderReminderGroup('Upcoming (30+ Days)', later, 'badge-ok', settings.dateFormat)}
+    ${renderReminderGroup('overdue', 'Overdue', overdue, 'badge-danger', settings.dateFormat, true, false)}
+    ${renderReminderGroup('week', 'Due Within 7 Days', week, 'badge-warn', settings.dateFormat, Boolean(expandedGroups.week), true)}
+    ${renderReminderGroup('month', 'Due Within 30 Days', month, 'badge-gold', settings.dateFormat, Boolean(expandedGroups.month), true)}
+    ${renderReminderGroup('later', 'Upcoming (30+ Days)', later, 'badge-ok', settings.dateFormat, Boolean(expandedGroups.later), true)}
 
     <section class="card">
       <div class="card-header">
@@ -98,46 +100,69 @@ export function renderRemindersView(store) {
   `;
 }
 
-function renderReminderGroup(title, items, badgeClass, df) {
+function renderReminderGroup(groupKey, title, items, badgeClass, df, isExpanded, collapsible) {
   if (!items.length) return '';
   return `
     <section class="card">
-      <div class="card-header">
-        <h2 style="display:flex; align-items:center; gap:8px;">
-          ${escapeHtml(title)}
-          <span class="badge ${badgeClass}">${items.length}</span>
-        </h2>
-      </div>
-      <div class="record-list">
-        ${items
-          .map(
-            (r) => `
-            <div class="record-row">
-              <div class="record-row-main">
-                <div class="record-row-title">
-                  <span>${escapeHtml(r.petName)}</span>
-                  <span class="badge badge-neutral">${escapeHtml(r.householdName)}</span>
-                  <span class="badge badge-gold">${escapeHtml(r.category)}</span>
-                  <span class="badge ${r.status.badgeClass}">${escapeHtml(r.status.label)}</span>
-                </div>
-                <div class="record-row-meta">
-                  <strong>${escapeHtml(r.title)}</strong>
-                  <span class="tabular">Due ${escapeHtml(formatDate(r.dueDate, df))}</span>
-                  ${r.notes ? `<span>${escapeHtml(r.notes)}</span>` : ''}
-                </div>
-              </div>
-              <div class="record-row-actions">
-                <button type="button" class="btn btn-sm" data-action="export-ics-one" data-rem-id="${escapeHtml(r.id)}" title="Download calendar invite">
-                  ${icon('calendar')} .ics
-                </button>
-                <button type="button" class="btn btn-sm btn-ghost" data-action="select-pet-view" data-pet-id="${escapeHtml(r.petId)}" data-view="${r.category === 'Travel' ? 'passport' : r.category === 'Boarding' ? 'boarding' : 'health'}">
-                  Open
-                </button>
-              </div>
-            </div>`
-          )
-          .join('')}
-      </div>
+      ${
+        collapsible
+          ? `<button
+               type="button"
+               class="reminder-group-toggle"
+               data-action="toggle-reminder-group"
+               data-group="${escapeHtml(groupKey)}"
+               aria-expanded="${isExpanded}"
+             >
+               <span class="reminder-group-toggle-title">
+                 <span>${escapeHtml(title)}</span>
+                 <span class="badge ${badgeClass}">${items.length}</span>
+               </span>
+               <span class="reminder-group-toggle-hint">
+                 <span>${isExpanded ? 'Hide' : 'Show'}</span>
+                 <span aria-hidden="true">${isExpanded ? '▴' : '▾'}</span>
+               </span>
+             </button>`
+          : `<div class="card-header">
+               <h2 style="display:flex; align-items:center; gap:8px;">
+                 ${escapeHtml(title)}
+                 <span class="badge ${badgeClass}">${items.length}</span>
+               </h2>
+             </div>`
+      }
+      ${
+        isExpanded
+          ? `<div class="record-list" style="${collapsible ? 'margin-top:12px;' : ''}">
+               ${items
+                 .map(
+                   (r) => `
+                   <div class="record-row">
+                     <div class="record-row-main">
+                       <div class="record-row-title">
+                         <span>${escapeHtml(r.petName)}</span>
+                         <span class="badge badge-neutral">${escapeHtml(r.householdName)}</span>
+                         <span class="badge badge-gold">${escapeHtml(r.category)}</span>
+                         <span class="badge ${r.status.badgeClass}">${escapeHtml(r.status.label)}</span>
+                       </div>
+                       <div class="record-row-meta">
+                         <strong>${escapeHtml(r.title)}</strong>
+                         <span class="tabular">Due ${escapeHtml(formatDate(r.dueDate, df))}</span>
+                         ${r.notes ? `<span>${escapeHtml(r.notes)}</span>` : ''}
+                       </div>
+                     </div>
+                     <div class="record-row-actions">
+                       <button type="button" class="btn btn-sm" data-action="export-ics-one" data-rem-id="${escapeHtml(r.id)}" title="Download calendar invite">
+                         ${icon('calendar')} .ics
+                       </button>
+                       <button type="button" class="btn btn-sm btn-ghost" data-action="select-pet-view" data-pet-id="${escapeHtml(r.petId)}" data-view="${r.category === 'Travel' ? 'passport' : r.category === 'Boarding' ? 'boarding' : 'health'}">
+                         Open
+                       </button>
+                     </div>
+                   </div>`
+                 )
+                 .join('')}
+             </div>`
+          : ''
+      }
     </section>
   `;
 }

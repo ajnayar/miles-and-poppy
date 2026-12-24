@@ -146,6 +146,7 @@ export const store = {
   passportSubTab: 'booklet', // booklet | travel | vault
   boardingSubTab: 'grooming', // grooming | readiness | directory | care
   remindersFilter: 'all', // all | pet id
+  remindersExpandedGroups: {}, // { week?: boolean, month?: boolean, later?: boolean }
   settings: loadSavedSettings(),
   pinnedDocIds: new Set(),
   pinnedDocsList: [],

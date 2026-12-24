@@ -12,6 +12,7 @@ import {
   escapeHtml,
   formatAge,
   formatDate,
+  formatMicrochip,
   formatWeight,
   getDueStatus,
   getEffectivePassportId,
@@ -201,7 +202,7 @@ function renderBookletTab(pet, editable, settings) {
           }
           <div class="p-field span-2">
             <span class="p-label">ISO Microchip / Transponder No.</span>
-            <span class="p-value mono">${escapeHtml(pp.microchipNumber || 'Not entered yet')}</span>
+            <span class="p-value mono">${escapeHtml(formatMicrochip(pp.microchipNumber) || 'Not entered yet')}</span>
           </div>
           <div class="p-field">
             <span class="p-label">Implant Date</span>

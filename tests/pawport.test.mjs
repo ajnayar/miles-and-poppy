@@ -15,6 +15,7 @@ import {
   formatAge,
   formatDate,
   formatDateDash,
+  formatMicrochip,
   formatWeight,
   fromStoredLbs,
   getDueStatus,
@@ -548,6 +549,14 @@ test('collectReminders removes superseded earlier clinic reminders when a newer 
   assert.equal(rems.length, 3);
   assert.ok(rems.every((r) => r.days > 0));
   assert.ok(rems.every((r) => r.notes.includes('Radnor Vet')));
+});
+
+test('formatMicrochip breaks microchip numbers into readable groups of 3 or 4', () => {
+  assert.equal(formatMicrochip('985112014839201'), '985 112 014 839 201');
+  assert.equal(formatMicrochip('900 164-004281990'), '900 164 004 281 990');
+  assert.equal(formatMicrochip('1234567890'), '1234 5678 90');
+  assert.equal(formatMicrochip('12345678'), '1234 5678');
+  assert.equal(formatMicrochip(''), '');
 });
 
 

@@ -9,6 +9,7 @@ import {
   collectReminders,
   escapeHtml,
   formatAge,
+  formatMicrochip,
 } from '../utils.js';
 
 function getPetPendingAlert(pet) {
@@ -178,7 +179,7 @@ export function renderOverviewView(store) {
                              pet.passport?.microchipNumber || pet.passport?.cityLicense
                                ? `<div class="pet-photo-chip-bar" aria-label="Microchip and License">
                                     <span class="pet-photo-chip-label">${pet.passport?.microchipNumber ? 'MICROCHIP' : 'LICENSE'}</span>
-                                    <span class="pet-photo-chip-num tabular">${escapeHtml(pet.passport?.microchipNumber || pet.passport?.cityLicense)}</span>
+                                    <span class="pet-photo-chip-num tabular">${escapeHtml(pet.passport?.microchipNumber ? formatMicrochip(pet.passport.microchipNumber) : pet.passport?.cityLicense)}</span>
                                   </div>`
                                : ''
                            }
@@ -219,7 +220,7 @@ export function renderOverviewView(store) {
                          ${
                            pet.passport?.cityLicense || pet.passport?.microchipNumber
                              ? `<div class="pet-photo-id-row">
-                                  ${pet.passport?.microchipNumber ? `<span><strong>Chip:</strong> <span class="mono">${escapeHtml(pet.passport.microchipNumber)}</span></span>` : ''}
+                                  ${pet.passport?.microchipNumber ? `<span><strong>Chip:</strong> <span class="mono">${escapeHtml(formatMicrochip(pet.passport.microchipNumber))}</span></span>` : ''}
                                   ${pet.passport?.cityLicense ? `<span><strong>License:</strong> <span class="mono">${escapeHtml(pet.passport.cityLicense)}</span></span>` : ''}
                                 </div>`
                              : ''

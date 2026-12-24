@@ -540,6 +540,20 @@ export function safeTelHref(phone) {
 }
 
 /**
+ * Format a microchip number into readable groups of 3 or 4 characters.
+ * 15-digit ISO microchips (and any length divisible by 3) use groups of 3 (e.g. "985 112 014 839 201");
+ * other lengths > 4 use groups of 4 (e.g. "1234 5678 90").
+ * @param {string} value
+ */
+export function formatMicrochip(value) {
+  const cleaned = String(value || '').replace(/[\s-]+/g, '').trim();
+  if (!cleaned) return '';
+  if (cleaned.length <= 4) return cleaned;
+  const size = cleaned.length % 3 === 0 ? 3 : 4;
+  return cleaned.match(new RegExp(`.{1,${size}}`, 'g')).join(' ');
+}
+
+/**
  * Build a safe Google Maps search URL for an address.
  * @param {string} address
  */

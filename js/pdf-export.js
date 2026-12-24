@@ -11,6 +11,7 @@ import {
   evaluateBoardingReadiness,
   formatAge,
   formatDate,
+  formatMicrochip,
   formatWeight,
   getDueStatus,
   getEffectivePassportId,
@@ -78,7 +79,7 @@ function buildPassportSummaryHTML(pet, df, weightUnit, generated) {
         <div><div class="ps-field-label">Species / Breed</div><div class="ps-field-val">${escapeHtml(pet.species)} · ${escapeHtml(pet.breed || '—')}</div></div>
         <div><div class="ps-field-label">Date of Birth / Age</div><div class="ps-field-val">${escapeHtml(formatDate(pet.dob, df))} (${escapeHtml(formatAge(pet.dob))})</div></div>
         <div><div class="ps-field-label">Sex</div><div class="ps-field-val">${escapeHtml(pet.sex || '—')}</div></div>
-        <div><div class="ps-field-label">ISO Microchip #</div><div class="ps-field-val">${escapeHtml(pp.microchipNumber || '—')}</div></div>
+        <div><div class="ps-field-label">ISO Microchip #</div><div class="ps-field-val">${escapeHtml(formatMicrochip(pp.microchipNumber) || '—')}</div></div>
         <div><div class="ps-field-label">Implant Date &amp; Location</div><div class="ps-field-val">${escapeHtml(formatDate(pp.microchipDate, df))} · ${escapeHtml(pp.microchipLocation || '—')}</div></div>
         <div><div class="ps-field-label">Current Weight</div><div class="ps-field-val">${escapeHtml(formatWeight(latestWeightLbs, weightUnit))}</div></div>
         <div><div class="ps-field-label">Coat &amp; Markings</div><div class="ps-field-val">${escapeHtml(pet.coatColor || '—')} ${pet.markings ? `· ${escapeHtml(pet.markings)}` : ''}</div></div>
@@ -212,7 +213,7 @@ function buildKennelPacketHTML(pet, df, weightUnit, generated) {
       </div>
       <div style="text-align:right;">
         <div class="ps-field-label">Microchip #</div>
-        <div class="ps-field-val">${escapeHtml(pp.microchipNumber || '—')}</div>
+        <div class="ps-field-val">${escapeHtml(formatMicrochip(pp.microchipNumber) || '—')}</div>
       </div>
     </div>
 
@@ -326,7 +327,7 @@ function buildCareSheetHTML(pet, generated) {
     </div>
 
     <div class="ps-footer">
-      <span>Miles &amp; Poppy Family Care Guide · Microchip ${escapeHtml(pp.microchipNumber || '—')}</span>
+      <span>Miles &amp; Poppy Family Care Guide · Microchip ${escapeHtml(formatMicrochip(pp.microchipNumber) || '—')}</span>
       <span>Printed ${escapeHtml(generated)}</span>
     </div>
   `;
