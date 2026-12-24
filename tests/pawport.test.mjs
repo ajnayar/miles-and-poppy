@@ -524,6 +524,33 @@ test('getPendingInsurancePrompt detects unpaid current month and respects paid o
   assert.equal(getPendingInsurancePrompt(skippedPet, '2026/12/23'), null);
 });
 
+test('collectReminders removes superseded earlier clinic reminders when a newer dose was given at another vet', () => {
+  const pet = {
+    id: 'p_miles',
+    name: 'Miles',
+    householdId: 'hh_ours',
+    householdName: 'Our Household',
+    vaccines: [
+      { id: 'v_bm_rabies', name: 'Rabies (1-Year)', dateGiven: '2024/11/18', nextDueDate: '2025/11/18', vetClinic: 'Bryn Mawr Vet' },
+      { id: 'v_rv_rabies', name: 'Rabies (3-Year)', dateGiven: '2025/11/20', nextDueDate: '2027/11/20', vetClinic: 'Radnor Vet' },
+      { id: 'v_bm_dapp', name: 'DAPP K9 (1-Year)', dateGiven: '2024/11/18', nextDueDate: '2025/11/18', vetClinic: 'Bryn Mawr Vet' },
+      { id: 'v_rv_dhpp', name: 'DHP-P Booster (2-Year)', dateGiven: '2025/11/20', nextDueDate: '2027/11/20', vetClinic: 'Radnor Vet' },
+      { id: 'v_bm_bord', name: 'Bordetella Oral', dateGiven: '2025/03/28', nextDueDate: '2025/09/26', vetClinic: 'Bryn Mawr Vet' },
+      { id: 'v_rv_bord', name: 'Bordetella I/N', dateGiven: '2026/08/20', nextDueDate: '2027/02/18', vetClinic: 'Radnor Vet' },
+    ],
+    visits: [
+      { id: 'vis1', date: '2026/08/31', reason: 'Ear Exam', followUpDate: '2026/09/08', followUpReason: 'Recheck' },
+      { id: 'vis2', date: '2026/09/08', reason: 'Recheck Exam' },
+    ],
+  };
+
+  const rems = collectReminders([pet], '2026/12/23');
+  assert.equal(rems.length, 3);
+  assert.ok(rems.every((r) => r.days > 0));
+  assert.ok(rems.every((r) => r.notes.includes('Radnor Vet')));
+});
+
+
 
 
 

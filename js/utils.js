@@ -322,7 +322,27 @@ export function computeTravelWindows(trip, baseISO = todayISO()) {
 export function collectReminders(pets, baseISO = todayISO()) {
   const items = [];
   for (const pet of pets) {
+    // Group vaccines by family (irrespective of vet clinic) and keep only the latest dose per family
+    const latestByFamily = new Map();
     for (const v of pet.vaccines || []) {
+      const fam = normalizeVaccineFamily(v.name);
+      const prev = latestByFamily.get(fam);
+      if (!prev) {
+        latestByFamily.set(fam, v);
+        continue;
+      }
+      const vDate = normalizeStorageDate(v.dateGiven);
+      const pDate = normalizeStorageDate(prev.dateGiven);
+      if (vDate > pDate) {
+        latestByFamily.set(fam, v);
+      } else if (vDate === pDate) {
+        const vDue = normalizeStorageDate(v.nextDueDate);
+        const pDue = normalizeStorageDate(prev.nextDueDate);
+        if (vDue > pDue) latestByFamily.set(fam, v);
+      }
+    }
+
+    for (const v of latestByFamily.values()) {
       if (!v.nextDueDate) continue;
       const st = getDueStatus(v.nextDueDate, baseISO);
       items.push({
@@ -356,8 +376,16 @@ export function collectReminders(pets, baseISO = todayISO()) {
         notes: p.dosage || '',
       });
     }
+    const visitDates = (pet.visits || [])
+      .map((vis) => normalizeStorageDate(vis.date))
+      .filter(Boolean);
     for (const visit of pet.visits || []) {
       if (!visit.followUpDate) continue;
+      const fuISO = normalizeStorageDate(visit.followUpDate);
+      const visitISO = normalizeStorageDate(visit.date);
+      // Skip follow-up reminder if a subsequent vet visit already occurred on or after followUpDate
+      const attended = visitDates.some((d) => d >= fuISO && d > visitISO);
+      if (attended) continue;
       const st = getDueStatus(visit.followUpDate, baseISO);
       items.push({
         id: `fu_${pet.id}_${visit.id}`,
@@ -537,7 +565,7 @@ export function normalizeVaccineFamily(name) {
   const s = String(name || '').toLowerCase().trim();
   if (!s) return 'other';
   if (s.includes('rabies')) return 'rabies';
-  if (s.includes('dapp') || s.includes('dhpp') || s.includes('dhlppc') || s.includes('distemper') || s.includes('parvo')) return 'dhpp';
+  if (s.includes('dapp') || s.includes('dhpp') || s.includes('dhp-p') || s.includes('dhp') || s.includes('dhlppc') || s.includes('distemper') || s.includes('parvo')) return 'dhpp';
   if (s.includes('fvrcp') || s.includes('rhinotracheitis')) return 'fvrcp';
   if (s.includes('felv') || s.includes('leukemia')) return 'felv';
   if (s.includes('bordetella') || s.includes('kennel')) return 'bordetella';

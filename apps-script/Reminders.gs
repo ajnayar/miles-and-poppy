@@ -130,7 +130,16 @@ function collectPetReminders_(pet, today) {
     });
   };
 
+  const latestByFamily = {};
   (pet.vaccines || []).forEach((v) => {
+    const fam = normalizeVaccineFamily_(v.name);
+    const prev = latestByFamily[fam];
+    if (!prev || String(v.dateGiven || '') > String(prev.dateGiven || '')) {
+      latestByFamily[fam] = v;
+    }
+  });
+  Object.keys(latestByFamily).forEach((fam) => {
+    const v = latestByFamily[fam];
     if (v.nextDueDate) {
       const stage = v.doseStage ? ' (' + v.doseStage + ')' : '';
       pushItem('vac_' + pet.id + '_' + v.id, 'Vaccination', v.name + stage + ' booster', v.nextDueDate, v.vetClinic || v.brand);
@@ -292,3 +301,18 @@ function escapeHtml_(s) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
+
+function normalizeVaccineFamily_(name) {
+  const s = String(name || '').toLowerCase().trim();
+  if (!s) return 'other';
+  if (s.indexOf('rabies') !== -1) return 'rabies';
+  if (s.indexOf('dapp') !== -1 || s.indexOf('dhpp') !== -1 || s.indexOf('dhp-p') !== -1 || s.indexOf('dhp') !== -1 || s.indexOf('dhlppc') !== -1 || s.indexOf('distemper') !== -1 || s.indexOf('parvo') !== -1) return 'dhpp';
+  if (s.indexOf('fvrcp') !== -1 || s.indexOf('rhinotracheitis') !== -1) return 'fvrcp';
+  if (s.indexOf('felv') !== -1 || s.indexOf('leukemia') !== -1) return 'felv';
+  if (s.indexOf('bordetella') !== -1 || s.indexOf('kennel') !== -1) return 'bordetella';
+  if (s.indexOf('lepto') !== -1) return 'leptospirosis';
+  if (s.indexOf('influenza') !== -1 || s.indexOf('flu') !== -1) return 'influenza';
+  if (s.indexOf('lyme') !== -1) return 'lyme';
+  return s.split('(')[0].trim();
+}
+
