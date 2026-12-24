@@ -1046,4 +1046,61 @@ export function parseAndValidateBackup(rawInput) {
   };
 }
 
+/**
+ * Determine whether a pet has an unconfirmed monthly insurance charge for the current month.
+ * Infers monthlyAmount and provider from `pet.insurancePlan` or existing Pet Insurance expenses.
+ * @param {object} pet
+ * @param {string} [baseISO]
+ */
+export function getPendingInsurancePrompt(pet, baseISO = todayISO()) {
+  if (!pet) return null;
+  const plan = pet.insurancePlan || {};
+  if (plan.enabled === false) return null;
+
+  const ym = normalizeStorageDate(baseISO).slice(0, 7); // YYYY/MM
+  if (!/^\d{4}\/\d{2}$/.test(ym)) return null;
+
+  const skipped = Array.isArray(plan.skippedMonths) ? plan.skippedMonths : [];
+  if (skipped.includes(ym)) return null;
+
+  const expenses = Array.isArray(pet.expenses) ? pet.expenses : [];
+  const insExpenses = expenses
+    .filter((e) => {
+      const cat = String(e.category || '').toLowerCase();
+      const desc = String(e.description || '').toLowerCase();
+      return cat.includes('insurance') || desc.includes('pet insurance');
+    })
+    .sort((a, b) => normalizeStorageDate(b.date).localeCompare(normalizeStorageDate(a.date)));
+
+  const alreadyPaidThisMonth = insExpenses.some((e) =>
+    normalizeStorageDate(e.date).startsWith(ym)
+  );
+  if (alreadyPaidThisMonth) return null;
+
+  const monthlyAmount = Number(plan.monthlyAmount || insExpenses[0]?.amount || 0);
+  if (!(monthlyAmount > 0)) return null;
+
+  const provider =
+    plan.provider ||
+    pet.passport?.insuranceProvider ||
+    insExpenses[0]?.vendor ||
+    'Pet Insurance';
+  const billingDay = Math.max(
+    1,
+    Math.min(28, Math.trunc(Number(plan.billingDay || insExpenses[0]?.date?.slice(8, 10) || 1)))
+  );
+  const dt = parseISODate(`${ym}/01`);
+  const monthLabel = dt ? `${SHORT_MONTHS[dt.getMonth()]} ${dt.getFullYear()}` : ym;
+
+  return {
+    ym,
+    monthLabel,
+    provider,
+    monthlyAmount,
+    billingDay,
+    suggestedDate: `${ym}/${String(billingDay).padStart(2, '0')}`,
+  };
+}
+
+
 

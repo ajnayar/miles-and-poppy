@@ -58,22 +58,32 @@ export function renderBoardingView(store) {
       </button>
     </div>
 
-    ${sub === 'grooming' ? renderGroomingDaycareTab(pet, editable, store.settings) : ''}
+    ${sub === 'grooming' ? renderGroomingDaycareTab(pet, editable, store.settings, store) : ''}
     ${sub === 'readiness' ? renderReadinessTab(pet, editable, store.settings) : ''}
     ${sub === 'directory' ? renderDirectoryTab(pet, editable) : ''}
     ${sub === 'care' ? renderCareGuideTab(pet, editable) : ''}
   `;
 }
 
-function renderGroomingDaycareTab(pet, editable, settings) {
+function renderGroomingDaycareTab(pet, editable, settings, store = {}) {
   const df = settings.dateFormat;
   const pack = normalizeDaycarePack(pet.daycarePack);
   const groomFacilities = (pet.boardingFacilities || []).filter((f) => {
     const t = String(f.type || '').toLowerCase();
     return t.includes('groom') || t.includes('daycare');
   });
+  const primaryFac =
+    groomFacilities.find((f) => f.name === pack.facilityName) ||
+    groomFacilities[0] ||
+    (pet.boardingFacilities || [])[0] ||
+    null;
   const defaultPlace =
-    pack.facilityName || groomFacilities[0]?.name || 'Daycare & Grooming';
+    pack.facilityName || primaryFac?.name || 'Daycare & Grooming';
+  const defaultAddress = primaryFac?.address || defaultPlace;
+  const pendingUber =
+    store.pendingUberRide && store.pendingUberRide.petId === pet.id
+      ? store.pendingUberRide
+      : null;
 
   const statusTone = pack.needsRenewal
     ? 'fail'
@@ -121,6 +131,28 @@ function renderGroomingDaycareTab(pet, editable, settings) {
   );
 
   return `
+    ${
+      pendingUber && editable
+        ? `<section class="card insurance-prompt-card" aria-label="Log Completed Uber Ride">
+             <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+               <div>
+                 <span class="badge badge-gold">Uber Pet Ride In Progress / Completed</span>
+                 <h3 style="margin-top:6px;">Finished your Uber ride for ${escapeHtml(pendingUber.facilityName || defaultPlace)}?</h3>
+                 <p class="card-subtitle">Tap below to record the final Uber fare directly into ${escapeHtml(pet.name)}’s Finance ledger.</p>
+               </div>
+               <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                 <button type="button" class="btn btn-primary btn-sm" data-action="uber-log-charge">
+                   ${icon('dollar')} Log Uber Charge
+                 </button>
+                 <button type="button" class="btn btn-sm" data-action="uber-dismiss">
+                   Dismiss
+                 </button>
+               </div>
+             </div>
+           </section>`
+        : ''
+    }
+
     <section class="card daycare-hero-card" role="tabpanel" aria-label="Daycare Check-In Counter">
       <div class="card-header">
         <div>
@@ -135,6 +167,9 @@ function renderGroomingDaycareTab(pet, editable, settings) {
             ? `<div style="display:flex; gap:8px; flex-wrap:wrap;">
                  <button type="button" class="btn btn-primary" data-action="daycare-checkin" ${pack.needsRenewal ? 'disabled' : ''}>
                    ${icon('check')} Check In Today (+1)
+                 </button>
+                 <button type="button" class="btn btn-sage" data-action="uber-start-ride" data-facility="${escapeHtml(defaultPlace)}" data-address="${escapeHtml(defaultAddress)}">
+                   ${icon('mapPin')} Uber Ride
                  </button>
                  <button type="button" class="btn btn-sm" data-action="open-modal" data-modal="daycare-pack-form">
                    ${icon('edit')} Set Counter &amp; Pack Price
@@ -227,9 +262,14 @@ function renderGroomingDaycareTab(pet, editable, settings) {
                        </div>
                        ${
                          editable
-                           ? `<button type="button" class="btn btn-sm btn-ghost" data-action="daycare-delete-checkin" data-checkin-id="${escapeHtml(c.id)}" aria-label="Undo check-in">
-                                ${icon('trash')}
-                              </button>`
+                           ? `<div style="display:flex; gap:4px; align-items:center;">
+                                <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="daycare-checkin-edit" data-id="${escapeHtml(c.id)}" aria-label="Edit check-in" title="Edit">
+                                  ${icon('edit')}
+                                </button>
+                                <button type="button" class="btn btn-sm btn-ghost" data-action="daycare-delete-checkin" data-checkin-id="${escapeHtml(c.id)}" aria-label="Undo check-in" title="Delete">
+                                  ${icon('trash')}
+                                </button>
+                              </div>`
                            : ''
                        }
                      </div>`

@@ -1479,3 +1479,193 @@
   margin-top: 2px;
 }
 
+/* ==========================================================================
+   Family Hub Pet Photo Full-Width Microchip Overlay & ID Row
+   ========================================================================== */
+
+.pet-photo-chip-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: linear-gradient(180deg, rgba(16, 30, 46, 0.72) 0%, rgba(16, 30, 46, 0.94) 100%);
+  border-top: 2px solid rgba(212, 173, 99, 0.85);
+  color: #FFFFFF;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.pet-photo-chip-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #E8C984;
+  flex-shrink: 0;
+}
+
+.pet-photo-chip-num {
+  font-family: var(--font-mono);
+  font-size: clamp(0.95rem, 3.6vw, 1.18rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pet-photo-id-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+  margin-top: 4px;
+}
+
+/* ==========================================================================
+   Finance Horizontal Bar Chart, Expandable Category Accordions & Prompts
+   ========================================================================== */
+
+.insurance-prompt-card {
+  border-color: var(--border-gold);
+  background: linear-gradient(135deg, rgba(212, 173, 99, 0.11), var(--bg-surface));
+}
+
+.finance-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.finance-bar-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 210px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.finance-bar-row:hover {
+  border-color: var(--border-gold);
+  background: var(--bg-surface);
+}
+
+.finance-bar-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  min-width: 0;
+}
+
+.finance-bar-track {
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(120, 130, 145, 0.16);
+  overflow: hidden;
+}
+
+.finance-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 260ms ease;
+}
+
+.finance-bar-amount {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .finance-bar-row {
+    grid-template-columns: 1fr auto;
+  }
+  .finance-bar-track {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+.finance-accordion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.finance-cat-block {
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  overflow: hidden;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.finance-cat-block.is-open {
+  border-color: var(--border-gold);
+  box-shadow: var(--shadow-sm);
+}
+
+.finance-cat-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 16px;
+  border: 0;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.finance-cat-pill:hover {
+  background: rgba(196, 152, 68, 0.1);
+}
+
+.finance-cat-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.finance-cat-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.finance-cat-caret {
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.finance-cat-drawer {
+  padding: 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+

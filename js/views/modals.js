@@ -21,6 +21,7 @@ import {
   removePet,
   restoreFromJsonBackup,
   savePet,
+  setPendingUberRide,
   store,
   updateHouseholdSettings,
 } from '../store.js';
@@ -29,6 +30,7 @@ import {
   buildRecurringMonthlyExpenses,
   escapeHtml,
   fromStoredLbs,
+  getPendingInsurancePrompt,
   normalizeDaycarePack,
   parseAndValidateBackup,
   parseISODate,
@@ -203,9 +205,11 @@ export function openModal(modalType, opts = {}, showToast = () => {}) {
     case 'visit-form':
       return openVisitModal(pet, showToast, opts.existingId || null);
     case 'expense-form':
-      return openExpenseModal(pet, showToast, opts.existingId || null);
+      return openExpenseModal(pet, showToast, opts.existingId || null, opts.prefill || null);
     case 'expense-repeat-form':
       return openRepeatExpenseModal(pet, opts.existingId || null, showToast);
+    case 'insurance-plan-form':
+      return openInsurancePlanModal(pet, showToast);
     case 'titer-form':
       return openTiterModal(pet, showToast, opts.existingId || null);
     case 'travel-form':
@@ -216,6 +220,8 @@ export function openModal(modalType, opts = {}, showToast = () => {}) {
       return openStayModal(pet, showToast, opts.existingId || null);
     case 'daycare-pack-form':
       return openDaycarePackModal(pet, showToast);
+    case 'daycare-checkin-edit':
+      return openDaycareCheckinEditModal(pet, showToast, opts.existingId || null);
     case 'care-form':
       return openCareModal(pet, showToast);
     case 'upload-doc':
@@ -292,9 +298,55 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
                 .join('')}
             </select>
           </div>
-          <div class="field">
-            <label for="f-sex">Sex &amp; Status</label>
-            <input id="f-sex" name="sex" value="${escapeHtml(existingPet?.sex || '')}" placeholder="e.g., Male (Neutered)">
+          ${(() => {
+            const rawSex = String(existingPet?.sex || '').toLowerCase();
+            const sexBase = rawSex.includes('female')
+              ? 'Female'
+              : rawSex.includes('male')
+                ? 'Male'
+                : 'Unknown';
+            const rawNeut = String(existingPet?.neuteredStatus || existingPet?.sex || '').toLowerCase();
+            const neutStatus = rawNeut.includes('spay')
+              ? 'Spayed'
+              : rawNeut.includes('neuter')
+                ? 'Neutered'
+                : rawNeut.includes('intact')
+                  ? 'Intact'
+                  : sexBase === 'Female'
+                    ? 'Spayed'
+                    : sexBase === 'Male'
+                      ? 'Neutered'
+                      : 'Unknown';
+            return `
+              <div class="field">
+                <label for="f-sex-base">Sex</label>
+                <select id="f-sex-base" name="sexBase">
+                  ${['Male', 'Female', 'Unknown']
+                    .map((s) => `<option value="${s}" ${sexBase === s ? 'selected' : ''}>${s}</option>`)
+                    .join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="f-neutered-status" id="f-neutered-label">${sexBase === 'Female' ? 'Spayed Status' : sexBase === 'Male' ? 'Neutered Status' : 'Spayed / Neutered'}</label>
+                <select id="f-neutered-status" name="neuteredStatus">
+                  <option value="Neutered" ${neutStatus === 'Neutered' ? 'selected' : ''}>Neutered (Male)</option>
+                  <option value="Spayed" ${neutStatus === 'Spayed' ? 'selected' : ''}>Spayed (Female)</option>
+                  <option value="Intact" ${neutStatus === 'Intact' ? 'selected' : ''}>Intact / Not Fixed</option>
+                  <option value="Unknown" ${neutStatus === 'Unknown' ? 'selected' : ''}>Unknown</option>
+                </select>
+              </div>
+            `;
+          })()}
+          <div class="field full">
+            <label for="f-owner-contacts">Owners &amp; Phone Numbers (Name: Phone, one per line)</label>
+            <textarea id="f-owner-contacts" name="ownerContactsText" rows="2" placeholder="AJ: 610-555-0101&#10;Meg: 610-555-0102">${escapeHtml(
+              Array.isArray(existingPet?.ownerContacts) && existingPet.ownerContacts.length
+                ? existingPet.ownerContacts.map((c) => `${c.name}${c.phone ? `: ${c.phone}` : ''}`).join('\n')
+                : existingPet?.owners?.length
+                  ? existingPet.owners.map((o, idx) => `${o}${idx === 0 && pp.ownerPhone ? `: ${pp.ownerPhone}` : ''}`).join('\n')
+                  : ''
+            )}</textarea>
+            <span class="field-hint">Shown on the Family Hub pet card with each owner’s name and phone.</span>
           </div>
           <div class="field full">
             <label>Date of Birth (DD / MMM / YYYY)</label>
@@ -401,6 +453,20 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
   const dlg = showDialogHTML(isEdit ? `Edit ${existingPet.name}` : 'Add New Pet', formHtml);
   const form = dlg.querySelector('#modal-form');
 
+  const sexBaseSelect = dlg.querySelector('#f-sex-base');
+  const neutSelect = dlg.querySelector('#f-neutered-status');
+  const neutLabel = dlg.querySelector('#f-neutered-label');
+  if (sexBaseSelect && neutSelect) {
+    sexBaseSelect.addEventListener('change', () => {
+      const sb = sexBaseSelect.value;
+      if (neutLabel) {
+        neutLabel.textContent = sb === 'Female' ? 'Spayed Status' : sb === 'Male' ? 'Neutered Status' : 'Spayed / Neutered';
+      }
+      if (sb === 'Female' && neutSelect.value === 'Neutered') neutSelect.value = 'Spayed';
+      if (sb === 'Male' && neutSelect.value === 'Spayed') neutSelect.value = 'Neutered';
+    });
+  }
+
   const delBtn = dlg.querySelector('#delete-pet-btn');
   if (delBtn && existingPet) {
     delBtn.addEventListener('click', async () => {
@@ -450,12 +516,50 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      const owners = Array.from(new Set([...checkedOwners, ...customOwners]));
+
+      const parsedContacts = String(fd.get('ownerContactsText') || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const idx = line.indexOf(':');
+          if (idx === -1) return { name: line, phone: '' };
+          return {
+            name: line.slice(0, idx).trim(),
+            phone: line.slice(idx + 1).trim(),
+          };
+        })
+        .filter((c) => c.name);
+
+      const owners = Array.from(
+        new Set([...checkedOwners, ...customOwners, ...parsedContacts.map((c) => c.name)])
+      );
+      const contactByName = new Map(parsedContacts.map((c) => [c.name.toLowerCase(), c.phone]));
+      const ownerContacts = owners.map((name) => ({
+        name,
+        phone: contactByName.get(name.toLowerCase()) || '',
+      }));
+
+      const sexBase = String(fd.get('sexBase') || 'Unknown');
+      const neuteredStatus = String(fd.get('neuteredStatus') || 'Unknown');
+      const formattedSex =
+        sexBase === 'Unknown'
+          ? neuteredStatus !== 'Unknown'
+            ? neuteredStatus
+            : ''
+          : neuteredStatus && neuteredStatus !== 'Unknown'
+            ? `${sexBase} (${neuteredStatus})`
+            : sexBase;
 
       const allergies = String(fd.get('allergies') || '')
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
+
+      const primaryOwnerPhone =
+        String(fd.get('ownerPhone') || '').trim() ||
+        ownerContacts.find((c) => c.phone)?.phone ||
+        '';
 
       const payload = {
         ...(existingPet || {
@@ -477,9 +581,11 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
         householdId: existingPet?.householdId || String(fd.get('householdId') || defaultHhId),
         name: String(fd.get('name') || '').trim(),
         owners,
+        ownerContacts,
         species: String(fd.get('species') || 'Dog'),
         breed: String(fd.get('breed') || '').trim(),
-        sex: String(fd.get('sex') || '').trim(),
+        sex: formattedSex,
+        neuteredStatus,
         dob,
         coatColor: String(fd.get('coatColor') || '').trim(),
         markings: String(fd.get('markings') || '').trim(),
@@ -501,7 +607,7 @@ function openPetFormModal(existingPet, preselectedHouseholdId, showToast) {
           insurancePhone: String(fd.get('insurancePhone') || '').trim(),
           cityLicense: String(fd.get('cityLicense') || '').trim(),
           ownerPrimary: owners.join(', ') || existingPet?.passport?.ownerPrimary || '',
-          ownerPhone: String(fd.get('ownerPhone') || '').trim(),
+          ownerPhone: primaryOwnerPhone,
           ownerAddress: String(fd.get('ownerAddress') || '').trim(),
         },
       };
@@ -984,8 +1090,9 @@ function openVisitModal(pet, showToast, existingId = null) {
   );
 }
 
-function openExpenseModal(pet, showToast, existingId = null) {
+function openExpenseModal(pet, showToast, existingId = null, prefill = null) {
   const existing = existingId ? (pet.expenses || []).find((e) => e.id === existingId) : null;
+  const seed = existing || prefill || {};
   const categories = [
     'Veterinary Care',
     'Daycare & Grooming',
@@ -1003,36 +1110,36 @@ function openExpenseModal(pet, showToast, existingId = null) {
     'Veterinary',
     'Insurance Premium',
   ];
-  if (existing?.category && !categories.includes(existing.category)) {
-    categories.unshift(existing.category);
+  if (seed?.category && !categories.includes(seed.category)) {
+    categories.unshift(seed.category);
   }
   const statuses = ['Not Claimed', 'Pending', 'Submitted', 'Approved', 'Reimbursed', 'Denied'];
 
   const fieldsHtml = `
     <div class="field full">
       <label>Date * (DD / MMM / YYYY)</label>
-      ${renderDateDropdown('date', existing ? existing.date || '' : todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
+      ${renderDateDropdown('date', seed.date || todayISO(), { required: true, minYear: 2015, maxYear: 2032 })}
     </div>
     <div class="field">
       <label>Category</label>
       <select name="category">
         ${categories
-          .map((c) => `<option ${existing?.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`)
+          .map((c) => `<option ${seed.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`)
           .join('')}
       </select>
     </div>
-    <div class="field"><label>Total Amount (${escapeHtml(store.settings.currency)}) *</label><input name="amount" type="number" step="0.01" min="0" value="${existing ? escapeHtml(existing.amount ?? 0) : ''}" required></div>
-    <div class="field full"><label>Vendor / Clinic *</label><input name="vendor" value="${escapeHtml(existing?.vendor || '')}" required></div>
-    <div class="field full"><label>Description *</label><input name="description" value="${escapeHtml(existing?.description || '')}" required></div>
+    <div class="field"><label>Total Amount (${escapeHtml(store.settings.currency)}) *</label><input name="amount" type="number" step="0.01" min="0" value="${seed.amount !== undefined && seed.amount !== null ? escapeHtml(seed.amount) : ''}" required></div>
+    <div class="field full"><label>Vendor / Clinic *</label><input name="vendor" value="${escapeHtml(seed.vendor || '')}" required></div>
+    <div class="field full"><label>Description *</label><input name="description" value="${escapeHtml(seed.description || '')}" required></div>
     <div class="field">
       <label>Insurance Claim Status</label>
       <select name="claimStatus">
         ${statuses
-          .map((s) => `<option ${(existing?.claimStatus || 'Not Claimed') === s ? 'selected' : ''}>${escapeHtml(s)}</option>`)
+          .map((s) => `<option ${(seed.claimStatus || 'Not Claimed') === s ? 'selected' : ''}>${escapeHtml(s)}</option>`)
           .join('')}
       </select>
     </div>
-    <div class="field"><label>Amount Reimbursed</label><input name="reimbursedAmount" type="number" step="0.01" min="0" value="${escapeHtml(existing?.reimbursedAmount ?? 0)}"></div>
+    <div class="field"><label>Amount Reimbursed</label><input name="reimbursedAmount" type="number" step="0.01" min="0" value="${escapeHtml(seed.reimbursedAmount ?? 0)}"></div>
     ${
       existing
         ? ''
@@ -1097,8 +1204,9 @@ function openExpenseModal(pet, showToast, existingId = null) {
       const repeatMonths = Math.max(0, Math.min(60, Math.trunc(Number(fd.get('repeatMonths') || 0))));
       if (repeatMonths === 0) {
         await savePet({ ...pet, expenses: [...existingList, baseItem] });
+        if (typeof prefill?.onSaved === 'function') prefill.onSaved();
         closeDialog();
-        showToast('Record saved — Pet Passport auto-updated.');
+        showToast('Record saved — Finance ledger updated.');
         return;
       }
 
@@ -2030,4 +2138,164 @@ function openImportBackupModal(showToast) {
     }
   });
 }
+
+function openDaycareCheckinEditModal(pet, showToast, checkinId) {
+  const pack = normalizeDaycarePack(pet.daycarePack);
+  const existing = (pack.checkIns || []).find((c) => c.id === checkinId);
+  if (!existing) {
+    showToast('Check-in entry not found.', true);
+    return;
+  }
+
+  const html = `
+    <form id="modal-form" class="dialog-form">
+      <div class="dialog-body">
+        <div class="form-grid">
+          <div class="field full">
+            <label>Check-In Date * (DD / MMM / YYYY)</label>
+            ${renderDateDropdown('date', existing.date || todayISO(), { required: true, minYear: 2024, maxYear: 2034 })}
+          </div>
+          <div class="field full">
+            <label for="dc-edit-fac">Facility / Daycare Name *</label>
+            <input id="dc-edit-fac" name="facilityName" required value="${escapeHtml(existing.facilityName || pack.facilityName || 'Daycare & Grooming')}">
+          </div>
+          <div class="field full">
+            <label class="checkbox-row">
+              <input type="checkbox" name="isBonusDay" value="1" ${existing.isBonusDay ? 'checked' : ''}>
+              Free +1 Bonus Day
+            </label>
+          </div>
+          <div class="field full">
+            <label for="dc-edit-note">Note</label>
+            <input id="dc-edit-note" name="note" value="${escapeHtml(existing.note || '')}" placeholder="e.g., Full day, picked up 5:30 PM">
+          </div>
+        </div>
+      </div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
+      <div class="dialog-footer">
+        <button type="button" class="btn" data-dialog-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="modal-submit-btn">${icon('check')} OK · Save Check-In</button>
+      </div>
+    </form>
+  `;
+
+  const dlg = showDialogHTML(`Edit Daycare Check-In — ${pet.name}`, html);
+  dlg.querySelector('#modal-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearDialogError(dlg);
+    const submitBtn = dlg.querySelector('#modal-submit-btn');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving…';
+    }
+    try {
+      const fd = new FormData(e.currentTarget);
+      const updatedEntry = {
+        ...existing,
+        date: readDateDropdown(fd, 'date', 'Check-In Date', true),
+        facilityName: String(fd.get('facilityName') || '').trim(),
+        isBonusDay: Boolean(fd.get('isBonusDay')),
+        note: String(fd.get('note') || '').trim(),
+      };
+      const nextCheckIns = (pack.checkIns || []).map((c) => (c.id === existing.id ? updatedEntry : c));
+      await savePet({
+        ...pet,
+        daycarePack: {
+          ...pet.daycarePack,
+          facilityName: pack.facilityName,
+          paidDays: pack.paidDays,
+          bonusDays: pack.bonusDays,
+          usedDays: pack.usedDays,
+          packPrice: pack.packPrice,
+          linkedExpenseId: pack.linkedExpenseId,
+          packsCompleted: pack.packsCompleted,
+          packPurchasedDate: pack.packPurchasedDate,
+          checkIns: nextCheckIns,
+        },
+      });
+      closeDialog();
+      showToast('Daycare check-in updated.');
+    } catch (err) {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${icon('check')} OK · Save Check-In`;
+      }
+      showDialogError(dlg, err?.message || 'Could not update check-in.');
+    }
+  });
+}
+
+function openInsurancePlanModal(pet, showToast) {
+  const plan = pet.insurancePlan || {};
+  const inferred = getPendingInsurancePrompt({ ...pet, insurancePlan: { ...plan, skippedMonths: [] } });
+  const provider = plan.provider || pet.passport?.insuranceProvider || inferred?.provider || 'Spot Pet Insurance';
+  const monthlyAmount = plan.monthlyAmount || inferred?.monthlyAmount || 60.91;
+  const billingDay = plan.billingDay || inferred?.billingDay || 2;
+  const enabled = plan.enabled !== false;
+
+  const html = `
+    <form id="modal-form" class="dialog-form">
+      <div class="dialog-body">
+        <div class="form-grid">
+          <div class="field full">
+            <label class="checkbox-row">
+              <input type="checkbox" name="enabled" value="1" ${enabled ? 'checked' : ''}>
+              Prompt me monthly to confirm &amp; auto-increment Pet Insurance
+            </label>
+          </div>
+          <div class="field full">
+            <label for="ins-plan-provider">Insurance Provider *</label>
+            <input id="ins-plan-provider" name="provider" required value="${escapeHtml(provider)}">
+          </div>
+          <div class="field">
+            <label for="ins-plan-amt">Monthly Premium (${escapeHtml(store.settings.currency)}) *</label>
+            <input id="ins-plan-amt" name="monthlyAmount" type="number" step="0.01" min="0" required value="${escapeHtml(monthlyAmount)}">
+          </div>
+          <div class="field">
+            <label for="ins-plan-day">Billing Day of Month (1–28)</label>
+            <input id="ins-plan-day" name="billingDay" type="number" min="1" max="28" value="${escapeHtml(billingDay)}">
+          </div>
+        </div>
+      </div>
+      <div id="dialog-alert" class="dialog-alert" role="alert" hidden></div>
+      <div class="dialog-footer">
+        <button type="button" class="btn" data-dialog-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="modal-submit-btn">${icon('check')} OK · Save Plan</button>
+      </div>
+    </form>
+  `;
+
+  const dlg = showDialogHTML(`Monthly Insurance Auto-Pay — ${pet.name}`, html);
+  dlg.querySelector('#modal-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearDialogError(dlg);
+    const submitBtn = dlg.querySelector('#modal-submit-btn');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving…';
+    }
+    try {
+      const fd = new FormData(e.currentTarget);
+      await savePet({
+        ...pet,
+        insurancePlan: {
+          ...plan,
+          enabled: Boolean(fd.get('enabled')),
+          provider: String(fd.get('provider') || '').trim(),
+          monthlyAmount: Number(fd.get('monthlyAmount') || 0),
+          billingDay: Math.max(1, Math.min(28, Math.trunc(Number(fd.get('billingDay') || 1)))),
+        },
+      });
+      closeDialog();
+      showToast('Monthly insurance auto-pay settings saved.');
+    } catch (err) {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${icon('check')} OK · Save Plan`;
+      }
+      showDialogError(dlg, err?.message || 'Could not save insurance plan.');
+    }
+  });
+}
+
 

@@ -16,6 +16,7 @@ import {
   refreshPinnedDocs,
   resolveDocumentBlob,
   savePet,
+  setPendingUberRide,
   signOutAndWipe,
   sortPetsForViewer,
   store,
@@ -29,6 +30,7 @@ import {
   buildICS,
   collectReminders,
   escapeHtml,
+  getPendingInsurancePrompt,
   normalizeDaycarePack,
   syncDaycarePackToExpenses,
   todayISO,
@@ -373,9 +375,103 @@ function attachGlobalListeners() {
         return;
       }
 
-      if (action === 'finance-category') {
-        store.financeCategoryFilter = btn.dataset.category || 'all';
+      if (action === 'finance-toggle-cat') {
+        const cat = btn.dataset.category || null;
+        store.financeExpandedCategory = store.financeExpandedCategory === cat ? null : cat;
         notify();
+        return;
+      }
+
+      if (action === 'insurance-confirm-month') {
+        const pet = getActivePet();
+        if (!pet || !canEditPet(pet)) {
+          showToast('Read-only household.', true);
+          return;
+        }
+        const prompt = getPendingInsurancePrompt(pet);
+        if (!prompt) return;
+        const entry = {
+          id: uid('exp_ins'),
+          date: prompt.suggestedDate,
+          category: 'Pet Insurance',
+          vendor: prompt.provider,
+          description: `Pet Insurance (${prompt.monthLabel})`,
+          amount: prompt.monthlyAmount,
+          claimStatus: 'Not Claimed',
+          reimbursedAmount: 0,
+        };
+        await savePet({
+          ...pet,
+          expenses: [...(pet.expenses || []), entry],
+          insurancePlan: {
+            ...(pet.insurancePlan || {}),
+            enabled: true,
+            provider: prompt.provider,
+            monthlyAmount: prompt.monthlyAmount,
+            billingDay: prompt.billingDay,
+          },
+        });
+        showToast(`Recorded ${prompt.provider} (${prompt.monthLabel}) in Finance!`);
+        return;
+      }
+
+      if (action === 'insurance-skip-month') {
+        const pet = getActivePet();
+        if (!pet || !canEditPet(pet)) return;
+        const prompt = getPendingInsurancePrompt(pet);
+        if (!prompt) return;
+        const skipped = Array.from(new Set([...(pet.insurancePlan?.skippedMonths || []), prompt.ym]));
+        await savePet({
+          ...pet,
+          insurancePlan: {
+            ...(pet.insurancePlan || {}),
+            skippedMonths: skipped,
+          },
+        });
+        showToast(`Skipped insurance prompt for ${prompt.monthLabel}.`);
+        return;
+      }
+
+      if (action === 'uber-start-ride') {
+        const pet = getActivePet();
+        if (!pet) return;
+        const facilityName = btn.dataset.facility || 'Daycare';
+        const address = btn.dataset.address || facilityName;
+        setPendingUberRide({
+          petId: pet.id,
+          facilityName,
+          address,
+          startedAt: new Date().toISOString(),
+        });
+        const uberUrl = `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[formatted_address]=${encodeURIComponent(address)}`;
+        window.open(uberUrl, '_blank', 'noopener,noreferrer');
+        showToast(`Opening Uber for ${facilityName} — tap "Log Uber Charge" when your ride completes.`);
+        return;
+      }
+
+      if (action === 'uber-log-charge') {
+        const pet = getActivePet();
+        if (!pet) return;
+        const ride = store.pendingUberRide;
+        openModal(
+          'expense-form',
+          {
+            petId: pet.id,
+            prefill: {
+              date: todayISO(),
+              category: 'Uber Pet & Transport',
+              vendor: 'Uber Pet',
+              description: ride?.facilityName ? `Home ↔ ${ride.facilityName}` : 'Uber Pet Ride',
+              onSaved: () => setPendingUberRide(null),
+            },
+          },
+          showToast
+        );
+        return;
+      }
+
+      if (action === 'uber-dismiss') {
+        setPendingUberRide(null);
         return;
       }
 

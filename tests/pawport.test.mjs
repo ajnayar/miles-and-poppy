@@ -21,6 +21,7 @@ import {
   getEffectivePassportId,
   getHealthYearTabs,
   getOtherVaccineClinics,
+  getPendingInsurancePrompt,
   getSummaryVaccines,
   getVaccinesForYearBucket,
   normalizeDaycarePack,
@@ -491,6 +492,38 @@ test('restoreFromJsonBackup supports safe Merge, Replace, and enforces read-only
     Object.assign(store, prevState);
   }
 });
+
+test('getPendingInsurancePrompt detects unpaid current month and respects paid or skipped months', () => {
+  const pet = {
+    id: 'p_miles',
+    passport: { insuranceProvider: 'Spot Pet Insurance' },
+    expenses: [
+      { id: 'e1', date: '2026/11/02', category: 'Pet Insurance', vendor: 'Spot', amount: 60.91 },
+    ],
+  };
+
+  // Unpaid in Dec 2026 -> returns prompt
+  const prompt = getPendingInsurancePrompt(pet, '2026/12/23');
+  assert.ok(prompt);
+  assert.equal(prompt.ym, '2026/12');
+  assert.equal(prompt.monthlyAmount, 60.91);
+  assert.equal(prompt.suggestedDate, '2026/12/02');
+
+  // Already paid in Dec 2026 -> null
+  const paidPet = {
+    ...pet,
+    expenses: [...pet.expenses, { id: 'e2', date: '2026/12/02', category: 'Pet Insurance', vendor: 'Spot', amount: 60.91 }],
+  };
+  assert.equal(getPendingInsurancePrompt(paidPet, '2026/12/23'), null);
+
+  // Skipped in Dec 2026 -> null
+  const skippedPet = {
+    ...pet,
+    insurancePlan: { skippedMonths: ['2026/12'] },
+  };
+  assert.equal(getPendingInsurancePrompt(skippedPet, '2026/12/23'), null);
+});
+
 
 
 

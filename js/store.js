@@ -132,8 +132,16 @@ export const store = {
   healthSubTab: 'summary', // summary | visits | meds-vax
   healthSummaryTab: 'active-vaccs', // active-vaccs | medications | last-visit
   healthVaxYearTab: `year:${new Date().getFullYear()}`, // year:YYYY | year:older | all
-  financeYearFilter: 'all', // all | YYYY
-  financeCategoryFilter: 'all', // all | category name
+  financeYearFilter: String(new Date().getFullYear()), // YYYY | all
+  financeExpandedCategory: null, // expanded category name or null
+  pendingUberRide: (() => {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('pawport_pending_uber_v1') : null;
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })(),
   recordsSection: 'all',
   passportSubTab: 'booklet', // booklet | travel | vault
   boardingSubTab: 'grooming', // grooming | readiness | directory | care
@@ -182,6 +190,22 @@ export function updateSettings(partial) {
   if ('deviceOwner' in partial && store.pets.length) {
     store.pets = sortPetsForViewer(store.pets, store.user, store.households, store.settings.deviceOwner);
     store.activePetId = store.pets[0]?.id || null;
+  }
+  notify();
+}
+
+export function setPendingUberRide(rideOrNull) {
+  store.pendingUberRide = rideOrNull;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (rideOrNull) {
+        localStorage.setItem('pawport_pending_uber_v1', JSON.stringify(rideOrNull));
+      } else {
+        localStorage.removeItem('pawport_pending_uber_v1');
+      }
+    }
+  } catch {
+    // ignore
   }
   notify();
 }

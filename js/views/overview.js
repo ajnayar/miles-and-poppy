@@ -174,6 +174,14 @@ export function renderOverviewView(store) {
                                     <span class="pet-photo-placeholder-hint">Tap to open &amp; add photo</span>
                                   </div>`
                            }
+                           ${
+                             pet.passport?.microchipNumber || pet.passport?.cityLicense
+                               ? `<div class="pet-photo-chip-bar" aria-label="Microchip and License">
+                                    <span class="pet-photo-chip-label">${pet.passport?.microchipNumber ? 'MICROCHIP' : 'LICENSE'}</span>
+                                    <span class="pet-photo-chip-num tabular">${escapeHtml(pet.passport?.microchipNumber || pet.passport?.cityLicense)}</span>
+                                  </div>`
+                               : ''
+                           }
                          </button>
 
                          ${
@@ -208,15 +216,37 @@ export function renderOverviewView(store) {
                          <div class="pet-photo-sub">
                            ${escapeHtml(subParts.join(' · ') || 'Tap to add breed, birthday & medical details')}
                          </div>
+                         ${
+                           pet.passport?.cityLicense || pet.passport?.microchipNumber
+                             ? `<div class="pet-photo-id-row">
+                                  ${pet.passport?.microchipNumber ? `<span><strong>Chip:</strong> <span class="mono">${escapeHtml(pet.passport.microchipNumber)}</span></span>` : ''}
+                                  ${pet.passport?.cityLicense ? `<span><strong>License:</strong> <span class="mono">${escapeHtml(pet.passport.cityLicense)}</span></span>` : ''}
+                                </div>`
+                             : ''
+                         }
                          <div class="pet-photo-owners">
-                           <span class="pet-photo-owners-label">Owners</span>
-                           ${
-                             owners.length
-                               ? owners
-                                   .map((o) => `<span class="badge badge-neutral">${escapeHtml(o)}</span>`)
-                                   .join('')
-                               : '<span class="field-hint">Not linked yet</span>'
-                           }
+                           <span class="pet-photo-owners-label">Owners &amp; Phone</span>
+                           ${(() => {
+                             const contacts = Array.isArray(pet.ownerContacts) ? pet.ownerContacts : [];
+                             if (contacts.length) {
+                               return contacts
+                                 .map(
+                                   (c) =>
+                                     `<span class="badge badge-neutral">${escapeHtml(c.name)}${c.phone ? ` · ${escapeHtml(c.phone)}` : ''}</span>`
+                                 )
+                                 .join('');
+                             }
+                             if (owners.length) {
+                               const fallbackPhone = pet.passport?.ownerPhone ? ` · ${pet.passport.ownerPhone}` : '';
+                               return owners
+                                 .map(
+                                   (o, idx) =>
+                                     `<span class="badge badge-neutral">${escapeHtml(o)}${idx === 0 ? escapeHtml(fallbackPhone) : ''}</span>`
+                                 )
+                                 .join('');
+                             }
+                             return '<span class="field-hint">Not linked yet</span>';
+                           })()}
                          </div>
                        </button>
                      </article>
