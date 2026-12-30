@@ -20,6 +20,7 @@ import {
   fromStoredLbs,
   getDueStatus,
   getEffectivePassportId,
+  getEffectiveVaccineStatus,
   getHealthYearTabs,
   getOtherVaccineClinics,
   getPendingInsurancePrompt,
@@ -580,6 +581,28 @@ test('collectReminders and getSummaryVaccines suppress Optional Not Give vaccine
   const skipped = summary.filter((v) => v._isSkipped);
   assert.equal(skipped.length, 2);
   assert.ok(skipped.every((v) => v._isOptional && !v._isActive));
+});
+
+test('getEffectiveVaccineStatus and getVaccinesForYearBucket mark earlier Bordetella doses as Renewed when a newer dose is Active', () => {
+  const pet = {
+    id: 'p_miles',
+    name: 'Miles',
+    vaccines: [
+      { id: 'v_bord_old1', name: 'Bordetella Oral', dateGiven: '2025/09/26', nextDueDate: '2026/03/26', vetClinic: 'Bryn Mawr Vet' },
+      { id: 'v_bord_old2', name: 'Bordetella I/N', dateGiven: '2026/02/20', nextDueDate: '2026/08/25', vetClinic: 'Radnor Vet' },
+      { id: 'v_bord_new', name: 'Bordetella (Kennel Cough) — Intranasal', dateGiven: '2026/08/20', nextDueDate: '2027/02/18', vetClinic: 'Radnor Vet' },
+    ],
+  };
+
+  assert.equal(getEffectiveVaccineStatus(pet.vaccines[0], pet, '2026/12/29').label, 'Renewed');
+  assert.equal(getEffectiveVaccineStatus(pet.vaccines[1], pet, '2026/12/29').label, 'Renewed');
+  assert.equal(getEffectiveVaccineStatus(pet.vaccines[2], pet, '2026/12/29').code, 'ok');
+
+  const y2026 = getVaccinesForYearBucket(pet, 2026, '2026/12/29');
+  const oldIn2026 = y2026.filter((v) => v.id !== 'v_bord_new');
+  assert.equal(oldIn2026.length, 2);
+  assert.ok(oldIn2026.every((v) => v._yearStatusLabel === 'Renewed' && v._yearBadgeClass === 'badge-neutral'));
+  assert.equal(y2026.find((v) => v.id === 'v_bord_new')?._yearStatusLabel, 'Active');
 });
 
 

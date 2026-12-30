@@ -14,7 +14,9 @@ import {
   formatWeight,
   fromStoredLbs,
   getDueStatus,
+  getEffectiveVaccineStatus,
   getHealthYearTabs,
+  getLatestVaccineByFamily,
   getOtherVaccineClinics,
   getSummaryVaccines,
   getVaccinesForYearBucket,
@@ -670,6 +672,7 @@ function renderFullVaccinesTable(pet, editable, settings) {
   const vaccines = [...(pet.vaccines || [])].sort((a, b) =>
     (a.nextDueDate || '9999').localeCompare(b.nextDueDate || '9999')
   );
+  const latestMap = getLatestVaccineByFamily(pet);
 
   return vaccines.length
     ? `<div class="table-wrap">
@@ -688,11 +691,8 @@ function renderFullVaccinesTable(pet, editable, settings) {
            <tbody>
              ${vaccines
                .map((v) => {
-                 const st = getDueStatus(v.nextDueDate);
-                 const statusBadge =
-                   v.giveDecision === 'skip'
-                     ? `<span class="badge badge-neutral">${v.isOptional ? 'Optional · Not Giving' : 'Not Giving'}</span>`
-                     : `<span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span>`;
+                 const st = getEffectiveVaccineStatus(v, pet, undefined, latestMap);
+                 const statusBadge = `<span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span>`;
                  return `
                    <tr>
                      <td>

@@ -15,6 +15,8 @@ import {
   formatWeight,
   getDueStatus,
   getEffectivePassportId,
+  getEffectiveVaccineStatus,
+  getLatestVaccineByFamily,
   todayISO,
 } from './utils.js';
 
@@ -97,20 +99,23 @@ function buildPassportSummaryHTML(pet, df, weightUnit, generated) {
         <tbody>
           ${
             (pet.vaccines || []).length
-              ? (pet.vaccines || [])
-                  .map((v) => {
-                    const st = getDueStatus(v.nextDueDate);
-                    const doseSuffix = v.doseStage ? ` (${escapeHtml(v.doseStage)})` : '';
-                    return `<tr>
-                      <td><strong>${escapeHtml(v.name)}</strong>${doseSuffix}</td>
-                      <td>${escapeHtml(formatDate(v.dateGiven, df))}</td>
-                      <td>${v.nextDueDate ? escapeHtml(formatDate(v.nextDueDate, df)) : 'No booster set'}</td>
-                      <td>${escapeHtml(v.brand || '—')} ${v.lotNumber ? `(${escapeHtml(v.lotNumber)})` : ''}</td>
-                      <td>${escapeHtml(v.vetClinic || '—')}</td>
-                      <td>${v.nextDueDate ? escapeHtml(st.label) : 'Logged'}</td>
-                    </tr>`;
-                  })
-                  .join('')
+              ? (() => {
+                  const latestMap = getLatestVaccineByFamily(pet);
+                  return (pet.vaccines || [])
+                    .map((v) => {
+                      const st = getEffectiveVaccineStatus(v, pet, undefined, latestMap);
+                      const doseSuffix = v.doseStage ? ` (${escapeHtml(v.doseStage)})` : '';
+                      return `<tr>
+                        <td><strong>${escapeHtml(v.name)}</strong>${doseSuffix}</td>
+                        <td>${escapeHtml(formatDate(v.dateGiven, df))}</td>
+                        <td>${v.nextDueDate ? escapeHtml(formatDate(v.nextDueDate, df)) : 'No booster set'}</td>
+                        <td>${escapeHtml(v.brand || '—')} ${v.lotNumber ? `(${escapeHtml(v.lotNumber)})` : ''}</td>
+                        <td>${escapeHtml(v.vetClinic || '—')}</td>
+                        <td>${v.nextDueDate || st.superseded || st.code === 'skipped' ? escapeHtml(st.label) : 'Logged'}</td>
+                      </tr>`;
+                    })
+                    .join('');
+                })()
               : `<tr><td colspan="6">No vaccination records logged yet.</td></tr>`
           }
         </tbody>

@@ -16,6 +16,8 @@ import {
   formatWeight,
   getDueStatus,
   getEffectivePassportId,
+  getEffectiveVaccineStatus,
+  getLatestVaccineByFamily,
   safeTelHref,
 } from '../utils.js';
 
@@ -249,13 +251,12 @@ function renderBookletTab(pet, editable, settings) {
                      </tr>
                    </thead>
                    <tbody>
-                     ${vaccines
+                     ${(() => {
+                       const latestMap = getLatestVaccineByFamily(pet);
+                       return vaccines
                        .map((v) => {
-                         const st = getDueStatus(v.nextDueDate);
-                         const statusBadge =
-                           v.giveDecision === 'skip'
-                             ? `<span class="badge badge-neutral">${v.isOptional ? 'Optional · Not Giving' : 'Not Giving'}</span>`
-                             : `<span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span>`;
+                         const st = getEffectiveVaccineStatus(v, pet, undefined, latestMap);
+                         const statusBadge = `<span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span>`;
                          return `
                            <tr>
                              <td>
@@ -271,7 +272,8 @@ function renderBookletTab(pet, editable, settings) {
                            </tr>
                          `;
                        })
-                       .join('')}
+                       .join('');
+                     })()}
                    </tbody>
                  </table>
                </div>`

@@ -660,6 +660,64 @@ export function getHealthYearTabs(baseISO = todayISO()) {
 }
 
 /**
+ * Map each normalized vaccine family to its latest administered dose for a pet.
+ * @param {object} pet
+ */
+export function getLatestVaccineByFamily(pet) {
+  const latestByFamily = new Map();
+  for (const v of pet?.vaccines || []) {
+    const fam = normalizeVaccineFamily(v.name);
+    const prev = latestByFamily.get(fam);
+    if (!prev) {
+      latestByFamily.set(fam, v);
+      continue;
+    }
+    const vDate = normalizeStorageDate(v.dateGiven);
+    const pDate = normalizeStorageDate(prev.dateGiven);
+    if (vDate > pDate) {
+      latestByFamily.set(fam, v);
+    } else if (vDate === pDate) {
+      const vDue = normalizeStorageDate(v.nextDueDate);
+      const pDue = normalizeStorageDate(prev.nextDueDate);
+      if (vDue > pDue) latestByFamily.set(fam, v);
+    }
+  }
+  return latestByFamily;
+}
+
+/**
+ * Compute the effective display status for an individual vaccine dose,
+ * treating earlier doses in the same vaccine family as Renewed (never Overdue)
+ * once a newer dose has been administered.
+ * @param {object} v
+ * @param {object} pet
+ * @param {string} [baseISO]
+ */
+export function getEffectiveVaccineStatus(v, pet, baseISO = todayISO(), latestMap = null) {
+  if (v?.giveDecision === 'skip') {
+    return {
+      code: 'skipped',
+      label: v.isOptional ? 'Optional · Not Giving' : 'Not Giving',
+      badgeClass: 'badge-neutral',
+      days: null,
+      superseded: false,
+    };
+  }
+  const map = latestMap || getLatestVaccineByFamily(pet);
+  const latest = map.get(normalizeVaccineFamily(v?.name));
+  if (latest && latest.id !== v?.id) {
+    return {
+      code: 'renewed',
+      label: 'Renewed',
+      badgeClass: 'badge-neutral',
+      days: null,
+      superseded: true,
+    };
+  }
+  return { ...getDueStatus(v?.nextDueDate, baseISO), superseded: false };
+}
+
+/**
  * Segregate vaccinations by year bucket. A multi-year vaccine given in 2024 valid until 2027
  * appears in 2024, 2025, and 2026 as 'Active' with its Next Due Date.
  * @param {object} pet
@@ -671,6 +729,7 @@ export function getVaccinesForYearBucket(pet, bucket, baseISO = todayISO()) {
   const currentYear = dt.getFullYear();
   const cutoffYear = currentYear - 2;
   const list = Array.isArray(pet?.vaccines) ? pet.vaccines : [];
+  const latestByFamily = getLatestVaccineByFamily(pet);
   const results = [];
 
   for (const v of list) {
@@ -679,6 +738,8 @@ export function getVaccinesForYearBucket(pet, bucket, baseISO = todayISO()) {
     const givenYear = gDt ? gDt.getFullYear() : null;
     const dueYear = dDt ? dDt.getFullYear() : null;
     const days = v.nextDueDate ? daysUntil(v.nextDueDate, baseISO) : null;
+    const latest = latestByFamily.get(normalizeVaccineFamily(v.name));
+    const isSuperseded = Boolean(latest && latest.id !== v.id);
 
     if (bucket === 'older') {
       const inOlder =
@@ -688,7 +749,11 @@ export function getVaccinesForYearBucket(pet, bucket, baseISO = todayISO()) {
 
       let yearStatusLabel = 'Completed';
       let yearBadgeClass = 'badge-neutral';
-      if (days !== null) {
+      if (v.giveDecision === 'skip') {
+        yearStatusLabel = v.isOptional ? 'Optional · Not Giving' : 'Not Giving';
+      } else if (isSuperseded) {
+        yearStatusLabel = 'Renewed';
+      } else if (days !== null) {
         if (days >= 0) {
           yearStatusLabel = 'Active';
           yearBadgeClass = 'badge-ok';
@@ -720,6 +785,9 @@ export function getVaccinesForYearBucket(pet, bucket, baseISO = todayISO()) {
     let yearBadgeClass = 'badge-neutral';
     if (v.giveDecision === 'skip') {
       yearStatusLabel = v.isOptional ? 'Optional · Not Giving' : 'Not Giving';
+      yearBadgeClass = 'badge-neutral';
+    } else if (isSuperseded) {
+      yearStatusLabel = 'Renewed';
       yearBadgeClass = 'badge-neutral';
     } else if (dueYear !== null) {
       if (targetYear < currentYear) {
