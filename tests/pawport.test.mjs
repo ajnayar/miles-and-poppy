@@ -559,6 +559,29 @@ test('formatMicrochip breaks microchip numbers into readable groups of 3 or 4', 
   assert.equal(formatMicrochip(''), '');
 });
 
+test('collectReminders and getSummaryVaccines suppress Optional Not Give vaccines from overdue alerts', () => {
+  const pet = {
+    id: 'p_miles',
+    name: 'Miles',
+    householdId: 'hh_ours',
+    householdName: 'Our Household',
+    vaccines: [
+      { id: 'v_rabies', name: 'Rabies (3-Year)', dateGiven: '2025/11/20', nextDueDate: '2027/11/20' },
+      { id: 'v_lepto', name: 'Leptospirosis (4-Way)', dateGiven: '2025/04/03', nextDueDate: '2026/04/03', isOptional: true, giveDecision: 'skip' },
+      { id: 'v_flu', name: 'Canine Influenza', dateGiven: '2025/05/05', nextDueDate: '2026/05/05', isOptional: true, giveDecision: 'skip' },
+    ],
+  };
+
+  const rems = collectReminders([pet], '2026/12/29');
+  assert.equal(rems.length, 1);
+  assert.equal(rems[0].title, 'Rabies (3-Year) booster');
+
+  const summary = getSummaryVaccines(pet, '2026/12/29');
+  const skipped = summary.filter((v) => v._isSkipped);
+  assert.equal(skipped.length, 2);
+  assert.ok(skipped.every((v) => v._isOptional && !v._isActive));
+});
+
 
 
 

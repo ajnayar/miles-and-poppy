@@ -140,7 +140,7 @@ function collectPetReminders_(pet, today) {
   });
   Object.keys(latestByFamily).forEach((fam) => {
     const v = latestByFamily[fam];
-    if (v.nextDueDate) {
+    if (v.nextDueDate && v.giveDecision !== 'skip') {
       const stage = v.doseStage ? ' (' + v.doseStage + ')' : '';
       pushItem('vac_' + pet.id + '_' + v.id, 'Vaccination', v.name + stage + ' booster', v.nextDueDate, v.vetClinic || v.brand);
     }

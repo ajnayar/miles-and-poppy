@@ -185,21 +185,40 @@ export function renderOverviewView(store) {
                            }
                          </button>
 
-                         ${
-                           alert
-                             ? `<button
-                                  type="button"
-                                  class="pet-photo-info-blink ${alert.urgent ? 'is-urgent' : 'is-soon'}"
-                                  data-action="select-pet-view"
-                                  data-pet-id="${escapeHtml(pet.id)}"
-                                  data-view="reminders"
-                                  title="${escapeHtml(alert.summary)}"
-                                  aria-label="${escapeHtml(pet.name)} has pending reminders: ${escapeHtml(alert.summary)}. Tap to view."
-                                >
-                                  ${icon('info')}
-                                </button>`
-                             : ''
-                         }
+                         ${(() => {
+                           const openQCount = (pet.vetQuestions || []).filter((q) => !q.answered).length;
+                           return `
+                             <div class="pet-photo-top-actions">
+                               <button
+                                 type="button"
+                                 class="pet-photo-question-btn ${openQCount > 0 ? 'has-open' : ''}"
+                                 data-action="select-pet-view"
+                                 data-pet-id="${escapeHtml(pet.id)}"
+                                 data-view="ask-vet"
+                                 title="${openQCount > 0 ? `${openQCount} open vet question${openQCount === 1 ? '' : 's'} — tap to view` : `Ask the Vet — add questions for ${escapeHtml(pet.name)}'s next visit`}"
+                                 aria-label="Ask the Vet for ${escapeHtml(pet.name)}${openQCount > 0 ? ` (${openQCount} open)` : ''}"
+                               >
+                                 ${icon('helpCircle')}
+                                 ${openQCount > 0 ? `<span class="pet-photo-q-count">${openQCount}</span>` : ''}
+                               </button>
+                               ${
+                                 alert
+                                   ? `<button
+                                        type="button"
+                                        class="pet-photo-info-blink ${alert.urgent ? 'is-urgent' : 'is-soon'}"
+                                        data-action="select-pet-view"
+                                        data-pet-id="${escapeHtml(pet.id)}"
+                                        data-view="reminders"
+                                        title="${escapeHtml(alert.summary)}"
+                                        aria-label="${escapeHtml(pet.name)} has pending reminders: ${escapeHtml(alert.summary)}. Tap to view."
+                                      >
+                                        ${icon('info')}
+                                      </button>`
+                                   : ''
+                               }
+                             </div>
+                           `;
+                         })()}
                        </div>
 
                        <button

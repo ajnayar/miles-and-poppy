@@ -428,11 +428,59 @@
   }
 }
 
-.pet-photo-info-blink {
+.pet-photo-top-actions {
   position: absolute;
   top: 12px;
   right: 12px;
   z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pet-photo-question-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #FFFFFF;
+  background: rgba(27, 50, 75, 0.88);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transition-fast), background var(--transition-fast);
+}
+
+.pet-photo-question-btn:hover {
+  transform: scale(1.06);
+  background: rgba(27, 50, 75, 0.98);
+}
+
+.pet-photo-question-btn.has-open {
+  background: rgba(180, 138, 62, 0.96);
+}
+
+.pet-photo-q-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #1B324B;
+  color: #FFFFFF;
+  border: 1.5px solid #FFFFFF;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+.pet-photo-info-blink {
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -1709,6 +1757,102 @@
 
 .reminder-group-toggle:hover .reminder-group-toggle-hint {
   color: var(--ink-primary);
+}
+
+.vax-give-toggle,
+.ask-vet-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.vax-give-toggle input,
+.ask-vet-check input {
+  accent-color: var(--brand-navy);
+  cursor: pointer;
+}
+
+.ask-vet-add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.ask-vet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ask-vet-item {
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ask-vet-item.is-answered {
+  background: var(--bg-surface);
+  opacity: 0.92;
+}
+
+.ask-vet-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.ask-vet-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ask-vet-question-text {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.4;
+}
+
+.ask-vet-answer-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ask-vet-answer-form input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.ask-vet-answer-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(62, 98, 84, 0.08);
+  border-left: 3px solid #3E6254;
+  font-size: 0.92rem;
+  color: var(--ink-primary);
+}
+
+@media (max-width: 640px) {
+  .ask-vet-add-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 

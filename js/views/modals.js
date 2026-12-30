@@ -753,6 +753,23 @@ function openVaccineModal(pet, showToast, existingId = null) {
         <input id="vac-clinic" name="vetClinic" value="${escapeHtml(existing ? (existing.vetClinic || '') : (pet.vets?.[0]?.clinic || ''))}">
       </div>
       <div class="field full">
+        <label>Requirement &amp; Future Dose Decision</label>
+        <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:8px 12px; border:1px solid var(--border-subtle); border-radius:10px; background:var(--bg-subtle);">
+          <label class="owner-chip-option" style="margin:0;">
+            <input type="checkbox" name="isOptional" value="1" ${existing?.isOptional ? 'checked' : ''}>
+            <span>Optional vaccine (not required by law)</span>
+          </label>
+          <label class="owner-chip-option" style="margin:0;">
+            <input type="radio" name="giveDecision" value="give" ${existing?.giveDecision !== 'skip' ? 'checked' : ''}>
+            <span>Give (Track &amp; Remind)</span>
+          </label>
+          <label class="owner-chip-option" style="margin:0;">
+            <input type="radio" name="giveDecision" value="skip" ${existing?.giveDecision === 'skip' ? 'checked' : ''}>
+            <span>Not Give (Skip Reminders)</span>
+          </label>
+        </div>
+      </div>
+      <div class="field full">
         <label for="vac-notes">Notes</label>
         <textarea id="vac-notes" name="notes" placeholder="e.g., Given at 3 months old by rescue">${escapeHtml(existing?.notes || '')}</textarea>
       </div>
@@ -769,6 +786,8 @@ function openVaccineModal(pet, showToast, existingId = null) {
         brand: String(fd.get('brand') || '').trim(),
         lotNumber: String(fd.get('lotNumber') || '').trim(),
         vetClinic: String(fd.get('vetClinic') || '').trim(),
+        isOptional: fd.get('isOptional') === '1',
+        giveDecision: fd.get('giveDecision') === 'skip' ? 'skip' : 'give',
         notes: String(fd.get('notes') || '').trim(),
       };
     },

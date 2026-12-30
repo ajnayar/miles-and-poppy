@@ -252,15 +252,20 @@ function renderBookletTab(pet, editable, settings) {
                      ${vaccines
                        .map((v) => {
                          const st = getDueStatus(v.nextDueDate);
+                         const statusBadge =
+                           v.giveDecision === 'skip'
+                             ? `<span class="badge badge-neutral">${v.isOptional ? 'Optional · Not Giving' : 'Not Giving'}</span>`
+                             : `<span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span>`;
                          return `
                            <tr>
                              <td>
                                <strong>${escapeHtml(v.name)}</strong>
+                               ${v.isOptional ? `<span class="badge badge-neutral" style="margin-left:4px;">Optional</span>` : ''}
                                ${v.doseStage ? `<div class="field-hint">${escapeHtml(v.doseStage)}</div>` : ''}
                              </td>
                              <td class="tabular">${escapeHtml(formatDate(v.dateGiven, df))}</td>
                              <td class="tabular">${v.nextDueDate ? escapeHtml(formatDate(v.nextDueDate, df)) : '—'}</td>
-                             <td><span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span></td>
+                             <td>${statusBadge}</td>
                              <td>${escapeHtml(v.brand || '—')}${v.lotNumber ? ` <span class="mono muted">(${escapeHtml(v.lotNumber)})</span>` : ''}</td>
                              <td>${escapeHtml(v.vetClinic || '—')}</td>
                            </tr>

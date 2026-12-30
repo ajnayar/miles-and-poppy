@@ -36,6 +36,7 @@ import {
   todayISO,
   uid,
 } from './utils.js';
+import { renderAskVetView } from './views/ask-vet.js';
 import { renderAuthView } from './views/auth.js';
 import { renderBoardingView } from './views/boarding.js';
 import { renderFinanceView } from './views/finance.js';
@@ -51,6 +52,7 @@ let deferredInstallPrompt = null;
 const NAV_ITEMS = [
   { id: 'overview', label: 'Family Hub', short: 'Hub', ic: 'home' },
   { id: 'health', label: 'Health Hub', short: 'Health', ic: 'heart' },
+  { id: 'ask-vet', label: 'Ask the Vet', short: 'Ask Vet', ic: 'helpCircle' },
   { id: 'boarding', label: 'Grooming & Boarding', short: 'Grooming', ic: 'boarding' },
   { id: 'finance', label: 'Finance', short: 'Finance', ic: 'dollar' },
   { id: 'reminders', label: 'Reminders', short: 'Alerts', ic: 'bell' },
@@ -91,6 +93,8 @@ function renderActiveView() {
       return renderPassportView(store);
     case 'health':
       return renderHealthView(store);
+    case 'ask-vet':
+      return renderAskVetView(store);
     case 'boarding':
       return renderBoardingView(store);
     case 'finance':
@@ -1018,6 +1022,70 @@ function attachGlobalListeners() {
       } catch (err) {
         showToast(err.message, true);
       }
+      return;
+    }
+
+    if (target.dataset?.action === 'toggle-vaccine-give') {
+      const pet = getActivePet();
+      if (!pet || !canEditPet(pet)) {
+        target.checked = !target.checked;
+        showToast('Read-only household.', true);
+        return;
+      }
+      const vacId = target.dataset.id;
+      const nextDecision = target.checked ? 'give' : 'skip';
+      const nextVaccines = (pet.vaccines || []).map((v) =>
+        v.id !== vacId
+          ? v
+          : {
+              ...v,
+              giveDecision: nextDecision,
+              isOptional: nextDecision === 'skip' ? true : Boolean(v.isOptional),
+            }
+      );
+      try {
+        await savePet({ ...pet, vaccines: nextVaccines });
+        showToast(
+          nextDecision === 'skip'
+            ? 'Marked Optional · Not Giving (reminders skipped).'
+            : 'Marked Give (reminders active).'
+        );
+      } catch (err) {
+        showToast(err.message, true);
+      }
+      return;
+    }
+
+    if (target.dataset?.action === 'ask-vet-toggle-answered') {
+      const pet = getActivePet();
+      if (!pet || !canEditPet(pet)) {
+        target.checked = !target.checked;
+        showToast('Read-only household.', true);
+        return;
+      }
+      const qId = target.dataset.id;
+      const isAnswered = target.checked;
+      const primaryVet =
+        (pet.vets || []).find((v) => (v.role || '').toLowerCase().includes('primary')) ||
+        (pet.vets || [])[0] ||
+        null;
+      const nextQuestions = (pet.vetQuestions || []).map((q) =>
+        q.id !== qId
+          ? q
+          : {
+              ...q,
+              answered: isAnswered,
+              dateAnswered: isAnswered ? q.dateAnswered || todayISO() : '',
+              vetClinic: isAnswered ? q.vetClinic || primaryVet?.clinic || '' : q.vetClinic || '',
+            }
+      );
+      try {
+        await savePet({ ...pet, vetQuestions: nextQuestions });
+        showToast(isAnswered ? 'Marked answered (date recorded).' : 'Reopened question.');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+      return;
     }
   });
 
@@ -1033,6 +1101,73 @@ function attachGlobalListeners() {
         showToast('Connected to your family Google Drive.');
       } catch (err) {
         showToast(err?.message || 'Could not sign in to Google Drive.', true);
+      }
+      return;
+    }
+
+    if (e.target.id === 'ask-vet-add-form') {
+      e.preventDefault();
+      const pet = getActivePet();
+      if (!pet || !canEditPet(pet)) {
+        showToast('Read-only household.', true);
+        return;
+      }
+      const fd = new FormData(e.target);
+      const question = String(fd.get('question') || '').trim();
+      if (!question) return;
+      const category = String(fd.get('category') || 'General').trim() || 'General';
+      const newQ = {
+        id: uid('vq'),
+        question,
+        category,
+        dateAsked: todayISO(),
+        answered: false,
+        answer: '',
+        dateAnswered: '',
+        vetClinic: '',
+      };
+      try {
+        await savePet({
+          ...pet,
+          vetQuestions: [newQ, ...(pet.vetQuestions || [])],
+        });
+        showToast('Question added (date automatically recorded).');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+      return;
+    }
+
+    if (e.target.classList?.contains('ask-vet-answer-form')) {
+      e.preventDefault();
+      const pet = getActivePet();
+      if (!pet || !canEditPet(pet)) {
+        showToast('Read-only household.', true);
+        return;
+      }
+      const qId = e.target.dataset.questionId;
+      const fd = new FormData(e.target);
+      const answer = String(fd.get('answer') || '').trim();
+      const primaryVet =
+        (pet.vets || []).find((v) => (v.role || '').toLowerCase().includes('primary')) ||
+        (pet.vets || [])[0] ||
+        null;
+      const nextQuestions = (pet.vetQuestions || []).map((q) =>
+        q.id !== qId
+          ? q
+          : {
+              ...q,
+              answered: true,
+              answer,
+              dateAnswered: todayISO(),
+              vetClinic: q.vetClinic || primaryVet?.clinic || '',
+            }
+      );
+      try {
+        await savePet({ ...pet, vetQuestions: nextQuestions });
+        showToast('Vet response saved (date automatically recorded).');
+      } catch (err) {
+        showToast(err.message, true);
       }
     }
   });

@@ -343,7 +343,7 @@ export function collectReminders(pets, baseISO = todayISO()) {
     }
 
     for (const v of latestByFamily.values()) {
-      if (!v.nextDueDate) continue;
+      if (!v.nextDueDate || v.giveDecision === 'skip') continue;
       const st = getDueStatus(v.nextDueDate, baseISO);
       items.push({
         id: `vac_${pet.id}_${v.id}`,
@@ -620,17 +620,21 @@ export function getSummaryVaccines(pet, baseISO = todayISO()) {
   return Array.from(byFamily.entries())
     .map(([family, vax]) => {
       const days = vax.nextDueDate ? daysUntil(vax.nextDueDate, baseISO) : null;
-      const isActive = days === null ? true : days >= 0;
+      const isSkipped = vax.giveDecision === 'skip';
+      const isActive = isSkipped ? false : days === null ? true : days >= 0;
       return {
         ...vax,
         _family: family,
         _isCore: CORE_VACCINE_FAMILIES.has(family),
+        _isOptional: Boolean(vax.isOptional),
+        _isSkipped: isSkipped,
         _isActive: isActive,
         _daysLeft: days,
       };
     })
-    .filter((v) => v._isCore || Boolean(v.nextDueDate))
+    .filter((v) => v._isCore || Boolean(v.nextDueDate) || v._isSkipped)
     .sort((a, b) => {
+      if (a._isSkipped !== b._isSkipped) return a._isSkipped ? 1 : -1;
       if (a._isActive !== b._isActive) return a._isActive ? -1 : 1;
       if (Boolean(a.nextDueDate) !== Boolean(b.nextDueDate)) {
         return a.nextDueDate ? -1 : 1;
@@ -714,7 +718,10 @@ export function getVaccinesForYearBucket(pet, bucket, baseISO = todayISO()) {
 
     let yearStatusLabel = 'Completed / Series';
     let yearBadgeClass = 'badge-neutral';
-    if (dueYear !== null) {
+    if (v.giveDecision === 'skip') {
+      yearStatusLabel = v.isOptional ? 'Optional · Not Giving' : 'Not Giving';
+      yearBadgeClass = 'badge-neutral';
+    } else if (dueYear !== null) {
       if (targetYear < currentYear) {
         if (dueYear > targetYear || (dueYear === targetYear && days !== null && days >= 0)) {
           yearStatusLabel = 'Active';
