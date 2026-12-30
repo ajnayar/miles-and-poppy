@@ -1780,6 +1780,20 @@
   cursor: pointer;
 }
 
+.vax-give-toggle.is-ready {
+  border-color: var(--border-gold);
+  background: rgba(180, 138, 62, 0.14);
+}
+
+.vax-give-toggle.is-disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.vax-give-toggle.is-disabled input {
+  cursor: not-allowed;
+}
+
 .ask-vet-add-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

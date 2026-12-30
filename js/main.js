@@ -30,7 +30,9 @@ import {
   buildICS,
   collectReminders,
   escapeHtml,
+  formatDate,
   getPendingInsurancePrompt,
+  markPreventativeGiven,
   normalizeDaycarePack,
   syncDaycarePackToExpenses,
   todayISO,
@@ -1020,6 +1022,36 @@ function attachGlobalListeners() {
       try {
         await savePet({ ...pet, boardingStays: nextStays });
       } catch (err) {
+        showToast(err.message, true);
+      }
+      return;
+    }
+
+    if (target.dataset?.action === 'mark-preventative-given') {
+      const petId = target.dataset.petId || store.activePetId;
+      const pet = store.pets.find((p) => p.id === petId) || getActivePet();
+      if (!pet || !canEditPet(pet)) {
+        target.checked = false;
+        showToast('Read-only household.', true);
+        return;
+      }
+      const itemId = target.dataset.id;
+      const today = todayISO();
+      let updatedItem = null;
+      const nextPreventatives = (pet.preventatives || []).map((p) => {
+        if (p.id !== itemId) return p;
+        updatedItem = markPreventativeGiven(p, today);
+        return updatedItem;
+      });
+      if (!updatedItem) return;
+      try {
+        await savePet({ ...pet, preventatives: nextPreventatives });
+        const nextStr = updatedItem.nextDueDate
+          ? ` (next due ${formatDate(updatedItem.nextDueDate, store.settings.dateFormat)})`
+          : '';
+        showToast(`${updatedItem.name} marked given today${nextStr}.`);
+      } catch (err) {
+        target.checked = false;
         showToast(err.message, true);
       }
       return;

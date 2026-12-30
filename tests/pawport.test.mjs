@@ -8,6 +8,7 @@ import {
   buildPassportMRZ,
   buildRecurringMonthlyExpenses,
   collectReminders,
+  computeNextDueFromFrequency,
   computeTravelWindows,
   daysUntil,
   escapeHtml,
@@ -26,6 +27,8 @@ import {
   getPendingInsurancePrompt,
   getSummaryVaccines,
   getVaccinesForYearBucket,
+  isPreventativeDueWindow,
+  markPreventativeGiven,
   normalizeDaycarePack,
   normalizeStorageDate,
   parseAndValidateBackup,
@@ -603,6 +606,32 @@ test('getEffectiveVaccineStatus and getVaccinesForYearBucket mark earlier Bordet
   assert.equal(oldIn2026.length, 2);
   assert.ok(oldIn2026.every((v) => v._yearStatusLabel === 'Renewed' && v._yearBadgeClass === 'badge-neutral'));
   assert.equal(y2026.find((v) => v.id === 'v_bord_new')?._yearStatusLabel, 'Active');
+});
+
+test('isPreventativeDueWindow activates -3 days from due date and markPreventativeGiven advances nextDueDate', () => {
+  const simparica = {
+    id: 'prev_1',
+    name: 'Simparica Trio (Green 44–88 lbs)',
+    frequency: 'Monthly',
+    dosage: '1 chewable tablet',
+    lastGivenDate: '2026/12/01',
+    nextDueDate: '2027/01/01',
+  };
+
+  assert.equal(isPreventativeDueWindow(simparica, '2026/12/28').active, false);
+  assert.equal(isPreventativeDueWindow(simparica, '2026/12/29').active, true);
+  assert.equal(isPreventativeDueWindow(simparica, '2026/12/30').active, true);
+  assert.equal(isPreventativeDueWindow(simparica, '2027/01/05').active, true);
+
+  const updated = markPreventativeGiven(simparica, '2026/12/30');
+  assert.equal(updated.name, simparica.name);
+  assert.equal(updated.dosage, simparica.dosage);
+  assert.equal(updated.lastGivenDate, '2026/12/30');
+  assert.equal(updated.nextDueDate, '2027/01/30');
+
+  assert.equal(computeNextDueFromFrequency('Every 3 Months', '2026/12/30'), '2027/03/30');
+  assert.equal(computeNextDueFromFrequency('Weekly', '2026/12/30'), '2027/01/06');
+  assert.equal(computeNextDueFromFrequency('One-Time / As Directed', '2026/12/30'), '');
 });
 
 

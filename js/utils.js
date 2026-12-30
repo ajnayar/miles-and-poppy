@@ -364,6 +364,7 @@ export function collectReminders(pets, baseISO = todayISO()) {
       const st = getDueStatus(p.nextDueDate, baseISO);
       items.push({
         id: `prev_${pet.id}_${p.id}`,
+        sourceId: p.id,
         petId: pet.id,
         petName: pet.name,
         householdId: pet.householdId,
@@ -988,6 +989,56 @@ export function addMonthsISO(iso, months) {
   const lastDay = new Date(targetYear, targetMonth + 1, 0).getDate();
   const clampedDay = Math.min(dt.getDate(), lastDay);
   return todayISO(new Date(targetYear, targetMonth, clampedDay));
+}
+
+/**
+ * Determine whether a repetitive preventative/medication is within its -3 day
+ * administration window (3 days or fewer before due date, or already overdue).
+ * @param {object} item
+ * @param {string} [baseISO]
+ * @param {number} [leadDays]
+ */
+export function isPreventativeDueWindow(item, baseISO = todayISO(), leadDays = 3) {
+  const freq = String(item?.frequency || '').toLowerCase();
+  if (!item?.nextDueDate || freq.includes('one-time')) {
+    return { active: false, days: null, isRecurring: false };
+  }
+  const days = daysUntil(item.nextDueDate, baseISO);
+  if (days === null) return { active: false, days: null, isRecurring: true };
+  return { active: days <= leadDays, days, isRecurring: true };
+}
+
+/**
+ * Compute the next due date (YYYY/MM/DD) from a given date based on frequency.
+ * @param {string} frequency
+ * @param {string} [givenISO]
+ */
+export function computeNextDueFromFrequency(frequency, givenISO = todayISO()) {
+  const freq = String(frequency || 'Monthly').toLowerCase();
+  if (freq.includes('one-time')) return '';
+  if (freq.includes('week')) {
+    return addDaysISO(givenISO, freq.includes('2') || freq.includes('bi') ? 14 : 7);
+  }
+  if (freq.includes('2 month')) return addMonthsISO(givenISO, 2);
+  if (freq.includes('3 month')) return addMonthsISO(givenISO, 3);
+  if (freq.includes('6 month')) return addMonthsISO(givenISO, 6);
+  if (freq.includes('annual') || freq.includes('year')) return addMonthsISO(givenISO, 12);
+  return addMonthsISO(givenISO, 1);
+}
+
+/**
+ * Mark a repetitive preventative/medication as given on `givenISO` without
+ * re-entering medicine details, automatically advancing `nextDueDate`.
+ * @param {object} item
+ * @param {string} [givenISO]
+ */
+export function markPreventativeGiven(item, givenISO = todayISO()) {
+  const nextDue = computeNextDueFromFrequency(item?.frequency || 'Monthly', givenISO);
+  return {
+    ...item,
+    lastGivenDate: givenISO,
+    nextDueDate: nextDue,
+  };
 }
 
 function expenseDedupeKey(expense) {

@@ -20,6 +20,7 @@ import {
   getOtherVaccineClinics,
   getSummaryVaccines,
   getVaccinesForYearBucket,
+  isPreventativeDueWindow,
   safeMapsHref,
   safeTelHref,
   todayISO,
@@ -406,9 +407,12 @@ function renderSummaryMedications(pet, editable, settings) {
                            </div>
                            ${
                              editable
-                               ? `<button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="preventative-form" data-id="${escapeHtml(p.id)}" aria-label="Edit preventative">
-                                    ${icon('edit')}
-                                  </button>`
+                               ? `<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                    ${renderPreventativeGivenToggle(pet.id, p)}
+                                    <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="preventative-form" data-id="${escapeHtml(p.id)}" aria-label="Edit preventative">
+                                      ${icon('edit')}
+                                    </button>
+                                  </div>`
                                : ''
                            }
                          </div>`;
@@ -732,6 +736,25 @@ function renderFullVaccinesTable(pet, editable, settings) {
     : `<div class="empty-state"><p>No vaccination records yet.</p></div>`;
 }
 
+function renderPreventativeGivenToggle(petId, p) {
+  const win = isPreventativeDueWindow(p);
+  if (!win.isRecurring) return '';
+  if (win.active) {
+    return `
+      <label class="vax-give-toggle is-ready" title="Mark given today (auto-advances next due date without re-entering details)">
+        <input type="checkbox" data-action="mark-preventative-given" data-pet-id="${escapeHtml(petId)}" data-id="${escapeHtml(p.id)}">
+        <span>Given</span>
+      </label>
+    `;
+  }
+  return `
+    <label class="vax-give-toggle is-disabled" title="Activates 3 days before due date (${win.days}d remaining)">
+      <input type="checkbox" disabled>
+      <span>Given (-3d)</span>
+    </label>
+  `;
+}
+
 function renderMedsSection(pet, editable, settings) {
   const df = settings.dateFormat;
   return `
@@ -772,7 +795,8 @@ function renderMedsSection(pet, editable, settings) {
                          </div>
                          ${
                            editable
-                             ? `<div style="display:flex;gap:0.25rem;align-items:center;">
+                             ? `<div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
+                                  ${renderPreventativeGivenToggle(pet.id, p)}
                                   <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="preventative-form" data-id="${escapeHtml(p.id)}" aria-label="Edit preventative">
                                     ${icon('edit')}
                                   </button>

@@ -150,6 +150,19 @@ function renderReminderGroup(groupKey, title, items, badgeClass, df, isExpanded,
                        </div>
                      </div>
                      <div class="record-row-actions">
+                       ${
+                         r.category === 'Preventative' && r.sourceId && canEditHousehold(r.householdId)
+                           ? r.days !== null && r.days <= 3
+                             ? `<label class="vax-give-toggle is-ready" title="Mark given today (auto-advances next due date)">
+                                  <input type="checkbox" data-action="mark-preventative-given" data-pet-id="${escapeHtml(r.petId)}" data-id="${escapeHtml(r.sourceId)}">
+                                  <span>Given</span>
+                                </label>`
+                             : `<label class="vax-give-toggle is-disabled" title="Activates 3 days before due date (${r.days}d remaining)">
+                                  <input type="checkbox" disabled>
+                                  <span>Given (-3d)</span>
+                                </label>`
+                           : ''
+                       }
                        <button type="button" class="btn btn-sm" data-action="export-ics-one" data-rem-id="${escapeHtml(r.id)}" title="Download calendar invite">
                          ${icon('calendar')} .ics
                        </button>
