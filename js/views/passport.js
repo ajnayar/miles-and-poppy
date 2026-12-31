@@ -46,6 +46,9 @@ export function renderPassportView(store) {
         <h1>${escapeHtml(pet.name)}’s Pet Passport</h1>
       </div>
       <div class="page-header-actions">
+        <button type="button" class="btn" data-action="nav" data-view="overview">
+          ${icon('arrowLeft')} Family Hub
+        </button>
         <button type="button" class="btn" data-action="print-pdf" data-pdf="passport" data-pet-id="${escapeHtml(pet.id)}">
           ${icon('print')} Export Passport PDF
         </button>

@@ -43,7 +43,7 @@ import { renderAuthView } from './views/auth.js';
 import { renderBoardingView } from './views/boarding.js';
 import { renderFinanceView } from './views/finance.js';
 import { renderHealthView } from './views/health.js';
-import { openDocumentPreviewModal, openModal, showDialogError } from './views/modals.js';
+import { openConfirmDialog, openDocumentPreviewModal, openModal, showDialogError } from './views/modals.js';
 import { renderOverviewView } from './views/overview.js';
 import { renderPassportView } from './views/passport.js';
 import { renderRemindersView } from './views/reminders.js';
@@ -54,12 +54,15 @@ let deferredInstallPrompt = null;
 const NAV_ITEMS = [
   { id: 'overview', label: 'Family Hub', short: 'Hub', ic: 'home' },
   { id: 'health', label: 'Health Hub', short: 'Health', ic: 'heart' },
-  { id: 'ask-vet', label: 'Ask the Vet', short: 'Ask Vet', ic: 'helpCircle' },
-  { id: 'boarding', label: 'Grooming & Boarding', short: 'Grooming', ic: 'boarding' },
+  { id: 'boarding', label: 'Grooming & Boarding', short: 'Boarding', ic: 'boarding' },
   { id: 'finance', label: 'Finance', short: 'Finance', ic: 'dollar' },
-  { id: 'reminders', label: 'Reminders', short: 'Alerts', ic: 'bell' },
-  { id: 'passport', label: 'Pet Passport', short: 'Passport', ic: 'passport' },
-  { id: 'settings', label: 'Settings', short: 'Settings', ic: 'settings' },
+];
+
+const MENU_NAV_ITEMS = [
+  { id: 'reminders', label: 'Reminders & Alerts', sub: 'Due shots, preventatives & follow-ups', ic: 'bell' },
+  { id: 'ask-vet', label: 'Ask the Vet', sub: 'Questions for your next vet visit', ic: 'helpCircle' },
+  { id: 'passport', label: 'Pet Passport & Vault', sub: 'Digital passport, travel & scans', ic: 'passport' },
+  { id: 'settings', label: 'Settings & Backups', sub: 'Theme, family sharing & JSON backup', ic: 'settings' },
 ];
 
 export function showToast(message, isError = false) {
@@ -123,6 +126,12 @@ function renderApp() {
   const urgentCount = collectReminders(store.pets).filter(
     (r) => r.days !== null && r.days <= 7
   ).length;
+  const openQuestionsCount = store.pets.reduce(
+    (sum, p) => sum + (p.vetQuestions || []).filter((q) => !q.answered).length,
+    0
+  );
+  const menuAlertCount = urgentCount + openQuestionsCount;
+  const isMenuViewActive = MENU_NAV_ITEMS.some((m) => m.id === store.activeView);
   const initial = (store.user?.name || 'F').trim().charAt(0).toUpperCase();
 
   root.innerHTML = `
@@ -149,7 +158,6 @@ function renderApp() {
               >
                 ${icon(item.ic)}
                 <span>${item.label}</span>
-                ${item.id === 'reminders' && urgentCount > 0 ? `<span class="nav-badge">${urgentCount}</span>` : ''}
               </button>
             </li>`
           ).join('')}
@@ -178,6 +186,18 @@ function renderApp() {
         </div>
 
         <div class="sidebar-footer">
+          <button
+            type="button"
+            class="nav-item-btn sidebar-menu-btn ${isMenuViewActive ? 'is-active' : ''}"
+            data-action="toggle-nav-menu"
+            aria-expanded="${store.navMenuOpen ? 'true' : 'false'}"
+            aria-controls="nav-menu-sheet"
+          >
+            ${icon('menu')}
+            <span>More Menu</span>
+            ${menuAlertCount > 0 ? `<span class="nav-badge">${menuAlertCount}</span>` : ''}
+          </button>
+
           <div class="user-pill">
             <div class="user-initial" aria-hidden="true">${escapeHtml(initial)}</div>
             <div class="user-meta">
@@ -239,9 +259,6 @@ function renderApp() {
             <button type="button" class="btn btn-sm btn-ghost" data-action="start-tour" title="App Spotlight Tour">
               ${icon('sparkles')} <span>Tour</span>
             </button>
-            <button type="button" class="btn btn-sm" data-action="nav" data-view="settings" title="Settings & Privacy">
-              ${icon('settings')}
-            </button>
           </div>
         </header>
 
@@ -250,6 +267,46 @@ function renderApp() {
         </main>
       </div>
     </div>
+
+    ${
+      store.navMenuOpen
+        ? `<div class="nav-menu-backdrop" data-action="close-nav-menu" aria-hidden="true"></div>
+           <nav id="nav-menu-sheet" class="nav-menu-sheet" aria-label="More pages menu">
+             <div class="nav-menu-header">
+               <span>More Tools</span>
+               <button type="button" class="btn btn-icon btn-ghost btn-sm" data-action="close-nav-menu" aria-label="Close menu">
+                 ${icon('close')}
+               </button>
+             </div>
+             <div class="nav-menu-items">
+               ${MENU_NAV_ITEMS.map((item) => {
+                 const badgeVal =
+                   item.id === 'reminders'
+                     ? urgentCount
+                     : item.id === 'ask-vet'
+                       ? openQuestionsCount
+                       : 0;
+                 return `
+                   <button
+                     type="button"
+                     class="nav-menu-item ${store.activeView === item.id ? 'is-current' : ''}"
+                     data-action="nav"
+                     data-view="${item.id}"
+                     aria-current="${store.activeView === item.id ? 'page' : 'false'}"
+                   >
+                     <span class="nav-menu-item-icon">${icon(item.ic)}</span>
+                     <span class="nav-menu-item-copy">
+                       <strong>${escapeHtml(item.label)}</strong>
+                       <span>${escapeHtml(item.sub)}</span>
+                     </span>
+                     ${badgeVal > 0 ? `<span class="nav-badge">${badgeVal}</span>` : ''}
+                   </button>
+                 `;
+               }).join('')}
+             </div>
+           </nav>`
+        : ''
+    }
 
     <nav class="mobile-nav" aria-label="Mobile navigation">
       ${NAV_ITEMS.map(
@@ -263,9 +320,19 @@ function renderApp() {
         >
           ${icon(item.ic)}
           <span>${item.short}</span>
-          ${item.id === 'reminders' && urgentCount > 0 ? `<span class="mobile-nav-dot">${urgentCount}</span>` : ''}
         </button>`
       ).join('')}
+      <button
+        type="button"
+        class="mobile-nav-btn ${store.navMenuOpen || isMenuViewActive ? 'is-menu-active' : ''}"
+        data-action="toggle-nav-menu"
+        aria-expanded="${store.navMenuOpen ? 'true' : 'false'}"
+        aria-controls="nav-menu-sheet"
+      >
+        ${icon('menu')}
+        <span>Menu</span>
+        ${menuAlertCount > 0 ? `<span class="mobile-nav-dot">${menuAlertCount}</span>` : ''}
+      </button>
     </nav>
   `;
   if (isTourActive()) renderTourOverlay();
@@ -302,7 +369,22 @@ function attachGlobalListeners() {
         return;
       }
 
+      if (action === 'toggle-nav-menu') {
+        store.navMenuOpen = !store.navMenuOpen;
+        notify();
+        return;
+      }
+
+      if (action === 'close-nav-menu') {
+        if (store.navMenuOpen) {
+          store.navMenuOpen = false;
+          notify();
+        }
+        return;
+      }
+
       if (action === 'nav') {
+        store.navMenuOpen = false;
         store.activeView = btn.dataset.view || 'overview';
         window.scrollTo({ top: 0, behavior: 'instant' });
         notify();
@@ -312,6 +394,7 @@ function attachGlobalListeners() {
       if (action === 'select-or-open-pet') {
         const petId = btn.dataset.petId;
         if (!petId) return;
+        store.navMenuOpen = false;
         if (store.activePetId === petId) {
           store.activeView = btn.dataset.view || 'health';
           window.scrollTo({ top: 0, behavior: 'instant' });
@@ -349,6 +432,7 @@ function attachGlobalListeners() {
       }
 
       if (action === 'select-pet') {
+        store.navMenuOpen = false;
         store.activePetId = btn.dataset.petId;
         if (store.activeView === 'overview') store.activeView = 'health';
         notify();
@@ -356,8 +440,12 @@ function attachGlobalListeners() {
       }
 
       if (action === 'select-pet-view') {
+        store.navMenuOpen = false;
         store.activePetId = btn.dataset.petId;
         store.activeView = btn.dataset.view || 'health';
+        if (store.activeView === 'reminders' && btn.dataset.petId) {
+          store.remindersFilter = btn.dataset.petId;
+        }
         window.scrollTo({ top: 0, behavior: 'instant' });
         notify();
         return;
@@ -368,9 +456,13 @@ function attachGlobalListeners() {
         const tab = btn.dataset.tab;
         if (group === 'passport') store.passportSubTab = tab;
         if (group === 'health') store.healthSubTab = tab;
-        if (group === 'health-summary') store.healthSummaryTab = tab;
-        if (group === 'health-vax-year') store.healthVaxYearTab = tab;
         if (group === 'boarding') store.boardingSubTab = tab;
+        notify();
+        return;
+      }
+
+      if (action === 'vaccine-completed-sort') {
+        store.vaccineCompletedSort = btn.dataset.sort === 'type' ? 'type' : 'date';
         notify();
         return;
       }
@@ -819,10 +911,27 @@ function attachGlobalListeners() {
         }
         const listKey = btn.dataset.list;
         const itemId = btn.dataset.itemId;
-        if (!window.confirm('Remove this record?')) return;
-        const nextList = (pet[listKey] || []).filter((item) => item.id !== itemId);
+        const item = (pet[listKey] || []).find((i) => i.id === itemId);
+        const label =
+          btn.dataset.label ||
+          item?.name ||
+          item?.reason ||
+          item?.question ||
+          item?.vendor ||
+          item?.clinic ||
+          item?.destination ||
+          'this record';
+        const confirmed = await openConfirmDialog({
+          title: 'Delete Record',
+          message: `Remove “${label}” from ${pet.name}’s records?`,
+          confirmLabel: 'Delete',
+          cancelLabel: 'Keep',
+          danger: true,
+        });
+        if (!confirmed) return;
+        const nextList = (pet[listKey] || []).filter((i) => i.id !== itemId);
         await savePet({ ...pet, [listKey]: nextList });
-        showToast('Record removed.');
+        showToast(`Removed “${label}”.`);
         return;
       }
 
@@ -1201,6 +1310,13 @@ function attachGlobalListeners() {
       } catch (err) {
         showToast(err.message, true);
       }
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && store.navMenuOpen) {
+      store.navMenuOpen = false;
+      notify();
     }
   });
 

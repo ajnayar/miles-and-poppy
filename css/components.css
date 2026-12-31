@@ -428,79 +428,73 @@
   }
 }
 
-.pet-photo-top-actions {
+.pet-photo-corner-btn {
   position: absolute;
   top: 12px;
-  right: 12px;
   z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.pet-photo-question-btn {
-  position: relative;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.9);
+  border: 2px solid rgba(255, 255, 255, 0.88);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   color: #FFFFFF;
-  background: rgba(27, 50, 75, 0.88);
+  background: rgba(27, 50, 75, 0.72);
+  backdrop-filter: blur(6px);
   box-shadow: var(--shadow-sm);
   transition: transform var(--transition-fast), background var(--transition-fast);
 }
 
-.pet-photo-question-btn:hover {
-  transform: scale(1.06);
-  background: rgba(27, 50, 75, 0.98);
+.pet-photo-corner-btn.is-left {
+  left: 12px;
 }
 
-.pet-photo-question-btn.has-open {
+.pet-photo-corner-btn.is-right {
+  right: 12px;
+}
+
+.pet-photo-corner-btn:hover {
+  transform: scale(1.07);
+  background: rgba(27, 50, 75, 0.94);
+}
+
+.pet-photo-corner-btn.is-populated {
+  animation: infoBlinkPulse 2s ease-in-out infinite;
+}
+
+.pet-photo-corner-btn.is-populated.is-question {
   background: rgba(180, 138, 62, 0.96);
 }
 
-.pet-photo-q-count {
+.pet-photo-corner-btn.is-populated.is-soon {
+  background: rgba(181, 114, 24, 0.95);
+}
+
+.pet-photo-corner-btn.is-populated.is-urgent {
+  background: rgba(181, 72, 58, 0.96);
+}
+
+.pet-photo-corner-count {
   position: absolute;
   top: -5px;
   right: -5px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
   border-radius: 999px;
   background: #1B324B;
   color: #FFFFFF;
   border: 1.5px solid #FFFFFF;
   font-size: 0.68rem;
   font-weight: 700;
-  line-height: 15px;
+  line-height: 16px;
   text-align: center;
 }
 
-.pet-photo-info-blink {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.9);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  color: #FFFFFF;
-  background: rgba(181, 114, 24, 0.94);
-  box-shadow: var(--shadow-sm);
-  animation: infoBlinkPulse 1.6s ease-in-out infinite;
-}
-
-.pet-photo-info-blink.is-urgent {
-  background: rgba(181, 72, 58, 0.95);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .pet-photo-info-blink {
+  .pet-photo-corner-btn.is-populated {
     animation: none;
   }
 }
@@ -1867,6 +1861,25 @@
   .ask-vet-add-row {
     grid-template-columns: 1fr;
   }
+}
+
+.row-actions-clean {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.btn-danger-ghost:hover {
+  color: var(--danger-text);
+  background: var(--danger-bg);
+}
+
+.sort-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 

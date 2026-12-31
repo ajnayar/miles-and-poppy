@@ -33,6 +33,7 @@ import {
   normalizeStorageDate,
   parseAndValidateBackup,
   parseISODate,
+  splitVaccinesActiveAndCompleted,
   syncDaycarePackToExpenses,
   toStoredLbs,
 } from '../js/utils.js';
@@ -632,6 +633,39 @@ test('isPreventativeDueWindow activates -3 days from due date and markPreventati
   assert.equal(computeNextDueFromFrequency('Every 3 Months', '2026/12/30'), '2027/03/30');
   assert.equal(computeNextDueFromFrequency('Weekly', '2026/12/30'), '2027/01/06');
   assert.equal(computeNextDueFromFrequency('One-Time / As Directed', '2026/12/30'), '');
+});
+
+test('splitVaccinesActiveAndCompleted separates Presently Active and Completed doses cleanly', () => {
+  const pet = {
+    id: 'p_miles',
+    name: 'Miles',
+    vaccines: [
+      { id: 'v_bord_new', name: 'Bordetella (Kennel Cough) — Intranasal', dateGiven: '2026/08/20', nextDueDate: '2027/02/18' },
+      { id: 'v_bord_old', name: 'Bordetella (Kennel Cough) — Intranasal', dateGiven: '2026/03/11', nextDueDate: '2026/09/09' },
+      { id: 'v_rabies', name: 'Rabies (3-Year)', dateGiven: '2025/11/20', nextDueDate: '2027/11/20' },
+      { id: 'v_puppy', name: 'DAPP 5-Way (DHPP)', dateGiven: '2024/10/05', nextDueDate: '' },
+      { id: 'v_lepto', name: 'Leptospirosis (4-Way)', dateGiven: '2025/04/03', nextDueDate: '2026/04/03', isOptional: true, giveDecision: 'skip' },
+    ],
+  };
+
+  const byDate = splitVaccinesActiveAndCompleted(pet, '2026/12/31', 'date');
+  assert.deepEqual(
+    byDate.active.map((v) => v.id),
+    ['v_bord_new', 'v_rabies']
+  );
+  assert.deepEqual(
+    byDate.completed.map((v) => v.id),
+    ['v_bord_old', 'v_lepto', 'v_puppy']
+  );
+  assert.equal(byDate.completed[0]._completedLabel, 'Renewed');
+  assert.equal(byDate.completed[1]._completedLabel, 'Optional · Not Giving');
+  assert.equal(byDate.completed[2]._completedLabel, 'Completed');
+
+  const byType = splitVaccinesActiveAndCompleted(pet, '2026/12/31', 'type');
+  assert.deepEqual(
+    byType.completed.map((v) => v.id),
+    ['v_bord_old', 'v_puppy', 'v_lepto']
+  );
 });
 
 

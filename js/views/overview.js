@@ -187,36 +187,34 @@ export function renderOverviewView(store) {
 
                          ${(() => {
                            const openQCount = (pet.vetQuestions || []).filter((q) => !q.answered).length;
+                           const remPopulated = Boolean(alert && alert.count > 0);
+                           const remTone = alert?.urgent ? 'is-urgent' : remPopulated ? 'is-soon' : '';
                            return `
-                             <div class="pet-photo-top-actions">
-                               <button
-                                 type="button"
-                                 class="pet-photo-question-btn ${openQCount > 0 ? 'has-open' : ''}"
-                                 data-action="select-pet-view"
-                                 data-pet-id="${escapeHtml(pet.id)}"
-                                 data-view="ask-vet"
-                                 title="${openQCount > 0 ? `${openQCount} open vet question${openQCount === 1 ? '' : 's'} — tap to view` : `Ask the Vet — add questions for ${escapeHtml(pet.name)}'s next visit`}"
-                                 aria-label="Ask the Vet for ${escapeHtml(pet.name)}${openQCount > 0 ? ` (${openQCount} open)` : ''}"
-                               >
-                                 ${icon('helpCircle')}
-                                 ${openQCount > 0 ? `<span class="pet-photo-q-count">${openQCount}</span>` : ''}
-                               </button>
-                               ${
-                                 alert
-                                   ? `<button
-                                        type="button"
-                                        class="pet-photo-info-blink ${alert.urgent ? 'is-urgent' : 'is-soon'}"
-                                        data-action="select-pet-view"
-                                        data-pet-id="${escapeHtml(pet.id)}"
-                                        data-view="reminders"
-                                        title="${escapeHtml(alert.summary)}"
-                                        aria-label="${escapeHtml(pet.name)} has pending reminders: ${escapeHtml(alert.summary)}. Tap to view."
-                                      >
-                                        ${icon('info')}
-                                      </button>`
-                                   : ''
-                               }
-                             </div>
+                             <button
+                               type="button"
+                               class="pet-photo-corner-btn is-left ${openQCount > 0 ? 'is-populated is-question' : ''}"
+                               data-action="select-pet-view"
+                               data-pet-id="${escapeHtml(pet.id)}"
+                               data-view="ask-vet"
+                               title="${openQCount > 0 ? `${openQCount} open question${openQCount === 1 ? '' : 's'} for the vet — tap to view` : `Ask the Vet — add questions for ${escapeHtml(pet.name)}'s next visit`}"
+                               aria-label="Ask the Vet for ${escapeHtml(pet.name)}${openQCount > 0 ? ` (${openQCount} open)` : ''}"
+                             >
+                               ${icon('helpCircle')}
+                               ${openQCount > 0 ? `<span class="pet-photo-corner-count">${openQCount}</span>` : ''}
+                             </button>
+
+                             <button
+                               type="button"
+                               class="pet-photo-corner-btn is-right ${remPopulated ? `is-populated ${remTone}` : ''}"
+                               data-action="select-pet-view"
+                               data-pet-id="${escapeHtml(pet.id)}"
+                               data-view="reminders"
+                               title="${remPopulated ? escapeHtml(alert.summary) : `Reminders for ${escapeHtml(pet.name)} — all caught up`}"
+                               aria-label="Reminders for ${escapeHtml(pet.name)}${remPopulated ? `: ${escapeHtml(alert.summary)}` : ' — all caught up'}"
+                             >
+                               ${icon('bell')}
+                               ${remPopulated ? `<span class="pet-photo-corner-count">${alert.count}</span>` : ''}
+                             </button>
                            `;
                          })()}
                        </div>

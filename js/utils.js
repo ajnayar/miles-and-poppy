@@ -719,6 +719,74 @@ export function getEffectiveVaccineStatus(v, pet, baseISO = todayISO(), latestMa
 }
 
 /**
+ * Divide all vaccinations cleanly into two sections:
+ *  - active: presently active doses (latest per vaccine family, not skipped, with a future nextDueDate
+ *    or an un-renewed overdue due date requiring renewal).
+ *  - completed: all renewed/superseded earlier doses, completed series doses with no nextDueDate,
+ *    and Optional · Not Giving past doses. Preserves the complete historical record.
+ * @param {object} pet
+ * @param {string} [baseISO]
+ * @param {'date' | 'type'} [completedSort]
+ */
+export function splitVaccinesActiveAndCompleted(pet, baseISO = todayISO(), completedSort = 'date') {
+  const list = Array.isArray(pet?.vaccines) ? pet.vaccines : [];
+  const latestMap = getLatestVaccineByFamily(pet);
+  const active = [];
+  const completed = [];
+
+  for (const v of list) {
+    const fam = normalizeVaccineFamily(v.name);
+    const st = getEffectiveVaccineStatus(v, pet, baseISO, latestMap);
+    const hasFutureOrPendingDue = Boolean(v.nextDueDate) && !st.superseded && st.code !== 'skipped';
+
+    const enriched = {
+      ...v,
+      _family: fam,
+      _status: st,
+    };
+
+    if (hasFutureOrPendingDue) {
+      active.push(enriched);
+    } else {
+      const completedLabel =
+        st.code === 'skipped'
+          ? st.label
+          : st.superseded
+            ? 'Renewed'
+            : 'Completed';
+      completed.push({
+        ...enriched,
+        _completedLabel: completedLabel,
+      });
+    }
+  }
+
+  active.sort((a, b) =>
+    normalizeStorageDate(a.nextDueDate || '9999/12/31').localeCompare(
+      normalizeStorageDate(b.nextDueDate || '9999/12/31')
+    )
+  );
+
+  if (completedSort === 'type') {
+    completed.sort((a, b) => {
+      const nameCmp = String(a.name || '').localeCompare(String(b.name || ''));
+      if (nameCmp !== 0) return nameCmp;
+      return normalizeStorageDate(b.dateGiven || b.nextDueDate || '').localeCompare(
+        normalizeStorageDate(a.dateGiven || a.nextDueDate || '')
+      );
+    });
+  } else {
+    completed.sort((a, b) =>
+      normalizeStorageDate(b.dateGiven || b.nextDueDate || '').localeCompare(
+        normalizeStorageDate(a.dateGiven || a.nextDueDate || '')
+      )
+    );
+  }
+
+  return { active, completed };
+}
+
+/**
  * Segregate vaccinations by year bucket. A multi-year vaccine given in 2024 valid until 2027
  * appears in 2024, 2025, and 2026 as 'Active' with its Next Due Date.
  * @param {object} pet

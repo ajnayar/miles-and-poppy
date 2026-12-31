@@ -31,6 +31,9 @@ export function renderRemindersView(store) {
         </p>
       </div>
       <div class="page-header-actions">
+        <button type="button" class="btn" data-action="nav" data-view="overview">
+          ${icon('arrowLeft')} Family Hub
+        </button>
         <button type="button" class="btn btn-primary" data-action="export-ics-all">
           ${icon('calendar')} Export Filtered (.ics)
         </button>

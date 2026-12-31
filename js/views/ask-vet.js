@@ -50,6 +50,9 @@ export function renderAskVetView(store) {
         </p>
       </div>
       <div class="page-header-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn" data-action="nav" data-view="overview">
+          ${icon('arrowLeft')} Family Hub
+        </button>
         <button type="button" class="btn" data-action="nav" data-view="health">
           ${icon('heart')} Health Hub
         </button>

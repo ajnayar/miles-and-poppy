@@ -128,10 +128,10 @@ export const store = {
   rootFolderId: null,
   familyFileId: null,
   activePetId: null,
-  activeView: 'overview', // overview | health | boarding | finance | reminders | passport | settings
-  healthSubTab: 'summary', // summary | visits | meds-vax
-  healthSummaryTab: 'active-vaccs', // active-vaccs | medications | last-visit
-  healthVaxYearTab: `year:${new Date().getFullYear()}`, // year:YYYY | year:older | all
+  activeView: 'overview', // overview | health | ask-vet | boarding | finance | reminders | passport | settings
+  healthSubTab: 'vaccines', // vaccines | meds | visits
+  vaccineCompletedSort: 'date', // date | type
+  navMenuOpen: false,
   financeYearFilter: String(new Date().getFullYear()), // YYYY | all
   financeExpandedCategory: null, // expanded category name or null
   pendingUberRide: (() => {

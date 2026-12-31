@@ -169,6 +169,70 @@ function showDialogHTML(title, bodyHTML, footerHTML = '') {
   return dlg;
 }
 
+/**
+ * Show an intuitive, accessible native <dialog> confirmation modal (replaces jarring window.confirm).
+ * Resolves true if confirmed, false if canceled or dismissed.
+ */
+export function openConfirmDialog({
+  title = 'Confirm Removal',
+  message = 'Remove this record?',
+  confirmLabel = 'Delete',
+  cancelLabel = 'Cancel',
+  danger = true,
+} = {}) {
+  return new Promise((resolve) => {
+    const dlg = document.getElementById('app-dialog');
+    if (!dlg) {
+      resolve(window.confirm(message));
+      return;
+    }
+
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      closeDialog();
+      resolve(val);
+    };
+
+    dlg.innerHTML = `
+      <div class="dialog-shell">
+        <div class="dialog-header">
+          <h2>${escapeHtml(title)}</h2>
+          <button type="button" class="btn btn-icon btn-ghost" data-confirm-cancel aria-label="Cancel">
+            ${icon('close')}
+          </button>
+        </div>
+        <div class="dialog-body">
+          <p style="margin:4px 0; font-size:0.96rem; line-height:1.5; color:var(--ink-primary);">${escapeHtml(message)}</p>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="btn" data-confirm-cancel>${escapeHtml(cancelLabel)}</button>
+          <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-confirm-ok>${escapeHtml(confirmLabel)}</button>
+        </div>
+      </div>
+    `;
+
+    const onClick = (e) => {
+      if (e.target.closest('[data-confirm-ok]')) {
+        finish(true);
+      } else if (e.target === dlg || e.target.closest('[data-confirm-cancel]')) {
+        finish(false);
+      }
+    };
+    const onCancel = () => finish(false);
+
+    dlg.addEventListener('click', onClick);
+    dlg.addEventListener('cancel', onCancel);
+    activeModalCleanup = () => {
+      dlg.removeEventListener('click', onClick);
+      dlg.removeEventListener('cancel', onCancel);
+    };
+
+    dlg.showModal();
+  });
+}
+
 export function openModal(modalType, opts = {}, showToast = () => {}) {
   const pet = opts.petId
     ? store.pets.find((p) => p.id === opts.petId)
