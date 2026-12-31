@@ -47,23 +47,23 @@ export function renderHealthView(store) {
       </div>
     </header>
 
-    ${renderTopVetDirectoryCard(pet, editable)}
-
     <div class="subtabs" role="tablist" aria-label="Health sections">
       <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'vaccines'}" data-action="subtab" data-group="health" data-tab="vaccines">
-        Vaccinations (${activeVaccs.length} Active)
-      </button>
-      <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'meds'}" data-action="subtab" data-group="health" data-tab="meds">
-        Medications (${medsCount})
+        Vax. (${activeVaccs.length})
       </button>
       <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'visits'}" data-action="subtab" data-group="health" data-tab="visits">
         Vet Visits (${pet.visits?.length || 0})
       </button>
+      <button type="button" class="subtab-btn" role="tab" aria-selected="${sub === 'meds'}" data-action="subtab" data-group="health" data-tab="meds">
+        Meds. (${medsCount})
+      </button>
     </div>
 
     ${sub === 'vaccines' ? renderVaccinesTab(pet, editable, store.settings, store) : ''}
-    ${sub === 'meds' ? renderMedsSection(pet, editable, store.settings) : ''}
     ${sub === 'visits' ? renderVisitsTab(pet, editable, store.settings) : ''}
+    ${sub === 'meds' ? renderMedsSection(pet, editable, store.settings) : ''}
+
+    ${renderTopVetDirectoryCard(pet, editable)}
   `;
 }
 
@@ -176,10 +176,7 @@ function renderVaccinesTab(pet, editable, settings, store) {
       <section class="card">
         <div class="card-header">
           <div>
-            <h2 style="display:flex; align-items:center; gap:8px;">
-              Presently Active
-              <span class="badge badge-ok">${active.length}</span>
-            </h2>
+            <h2>Presently Active (${active.length})</h2>
             <p class="card-subtitle">Current vaccinations with upcoming due dates.</p>
           </div>
           ${
@@ -197,48 +194,40 @@ function renderVaccinesTab(pet, editable, settings, store) {
                  ${active
                    .map((v) => {
                      const st = v._status;
-                     const badgeLabel =
-                       st.code === 'ok'
-                         ? 'Active'
-                         : st.label;
-                     const badgeClass =
-                       st.code === 'ok'
-                         ? 'badge-ok'
-                         : st.badgeClass;
+                     const badgeLabel = st.code === 'ok' ? 'Active' : st.label;
+                     const badgeClass = st.code === 'ok' ? 'badge-ok' : st.badgeClass;
                      return `
                        <div class="summary-vax-row" ${st.code === 'overdue' ? 'style="border-color: rgba(181,72,58,0.38);"' : ''}>
-                         <div class="record-row-main">
+                         <div class="summary-vax-head">
                            <div class="summary-vax-title">
                              <strong>${escapeHtml(v.name)}</strong>
                              <span class="badge ${badgeClass}">${escapeHtml(badgeLabel)}</span>
                              ${v.isOptional ? `<span class="badge badge-neutral">Optional</span>` : ''}
                            </div>
-                           <div class="vax-next-below tabular">
-                             ${v.nextDueDate ? `Due ${escapeHtml(formatDateDash(v.nextDueDate))}` : 'No booster due'}
-                           </div>
-                           <div class="record-row-meta">
-                             ${v.dateGiven ? `<span class="tabular">Given: ${escapeHtml(formatDate(v.dateGiven, df))}</span>` : ''}
-                             ${v.vetClinic ? `<span>${escapeHtml(v.vetClinic)}</span>` : ''}
-                             ${v.brand ? `<span>${escapeHtml(v.brand)}${v.lotNumber ? ` (${escapeHtml(v.lotNumber)})` : ''}</span>` : ''}
-                           </div>
-                           ${v.notes ? `<div class="field-hint">${escapeHtml(v.notes)}</div>` : ''}
+                           ${
+                             editable
+                               ? `<div class="vax-inline-actions">
+                                    <label class="vax-give-toggle" title="Uncheck to mark Optional · Not Giving">
+                                      <input type="checkbox" checked data-action="toggle-vaccine-give" data-id="${escapeHtml(v.id)}">
+                                      <span>Give</span>
+                                    </label>
+                                    <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="vaccine-form" data-id="${escapeHtml(v.id)}" aria-label="Edit ${escapeHtml(v.name)}" title="Edit">
+                                      ${icon('edit')}
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-ghost btn-danger-ghost" data-action="delete-item" data-list="vaccines" data-item-id="${escapeHtml(v.id)}" data-label="${escapeHtml(v.name)}" aria-label="Delete ${escapeHtml(v.name)}" title="Delete">
+                                      ${icon('trash')}
+                                    </button>
+                                  </div>`
+                               : ''
+                           }
                          </div>
-                         ${
-                           editable
-                             ? `<div class="row-actions-clean">
-                                  <label class="vax-give-toggle" title="Uncheck to mark Optional · Not Giving">
-                                    <input type="checkbox" checked data-action="toggle-vaccine-give" data-id="${escapeHtml(v.id)}">
-                                    <span>Give</span>
-                                  </label>
-                                  <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="vaccine-form" data-id="${escapeHtml(v.id)}" aria-label="Edit ${escapeHtml(v.name)}">
-                                    ${icon('edit')} Edit
-                                  </button>
-                                  <button type="button" class="btn btn-sm btn-ghost btn-danger-ghost" data-action="delete-item" data-list="vaccines" data-item-id="${escapeHtml(v.id)}" data-label="${escapeHtml(v.name)}" aria-label="Delete ${escapeHtml(v.name)}">
-                                    ${icon('trash')}
-                                  </button>
-                                </div>`
-                             : ''
-                         }
+                         <div class="summary-vax-details">
+                           <span class="tabular"><strong>${v.nextDueDate ? `Due ${escapeHtml(formatDateDash(v.nextDueDate))}` : 'No booster due'}</strong></span>
+                           ${v.dateGiven ? `<span class="tabular">Given: ${escapeHtml(formatDate(v.dateGiven, df))}</span>` : ''}
+                           ${v.vetClinic ? `<span>${escapeHtml(v.vetClinic)}</span>` : ''}
+                           ${v.brand ? `<span>${escapeHtml(v.brand)}${v.lotNumber ? ` (${escapeHtml(v.lotNumber)})` : ''}</span>` : ''}
+                         </div>
+                         ${v.notes ? `<div class="summary-vax-notes field-hint">${escapeHtml(v.notes)}</div>` : ''}
                        </div>`;
                    })
                    .join('')}
@@ -250,10 +239,7 @@ function renderVaccinesTab(pet, editable, settings, store) {
       <section class="card">
         <div class="card-header">
           <div>
-            <h2 style="display:flex; align-items:center; gap:8px;">
-              Completed
-              <span class="badge badge-neutral">${completed.length}</span>
-            </h2>
+            <h2>Completed (${completed.length})</h2>
             <p class="card-subtitle">Complete history of renewed, completed, and skipped vaccinations.</p>
           </div>
           ${
@@ -278,40 +264,40 @@ function renderVaccinesTab(pet, editable, settings, store) {
                      const isSkipped = v.giveDecision === 'skip';
                      return `
                        <div class="summary-vax-row">
-                         <div class="record-row-main">
+                         <div class="summary-vax-head">
                            <div class="summary-vax-title">
                              <strong>${escapeHtml(v.name)}</strong>
                              <span class="badge badge-neutral">${escapeHtml(v._completedLabel)}</span>
                              ${v.doseStage ? `<span class="badge badge-gold">${escapeHtml(v.doseStage)}</span>` : ''}
                            </div>
-                           <div class="record-row-meta">
-                             ${v.dateGiven ? `<span class="tabular"><strong>Given:</strong> ${escapeHtml(formatDate(v.dateGiven, df))}</span>` : ''}
-                             ${v.nextDueDate ? `<span class="tabular">Prior Due: ${escapeHtml(formatDateDash(v.nextDueDate))}</span>` : ''}
-                             ${v.vetClinic ? `<span>${escapeHtml(v.vetClinic)}</span>` : ''}
-                             ${v.brand ? `<span>${escapeHtml(v.brand)}${v.lotNumber ? ` (${escapeHtml(v.lotNumber)})` : ''}</span>` : ''}
-                           </div>
-                           ${v.notes ? `<div class="field-hint">${escapeHtml(v.notes)}</div>` : ''}
+                           ${
+                             editable
+                               ? `<div class="vax-inline-actions">
+                                    ${
+                                      isSkipped
+                                        ? `<label class="vax-give-toggle" title="Check to re-enable Give &amp; Reminders">
+                                             <input type="checkbox" data-action="toggle-vaccine-give" data-id="${escapeHtml(v.id)}">
+                                             <span>Give</span>
+                                           </label>`
+                                        : ''
+                                    }
+                                    <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="vaccine-form" data-id="${escapeHtml(v.id)}" aria-label="Edit ${escapeHtml(v.name)}" title="Edit">
+                                      ${icon('edit')}
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-ghost btn-danger-ghost" data-action="delete-item" data-list="vaccines" data-item-id="${escapeHtml(v.id)}" data-label="${escapeHtml(v.name)}" aria-label="Delete ${escapeHtml(v.name)}" title="Delete">
+                                      ${icon('trash')}
+                                    </button>
+                                  </div>`
+                               : ''
+                           }
                          </div>
-                         ${
-                           editable
-                             ? `<div class="row-actions-clean">
-                                  ${
-                                    isSkipped
-                                      ? `<label class="vax-give-toggle" title="Check to re-enable Give &amp; Reminders">
-                                           <input type="checkbox" data-action="toggle-vaccine-give" data-id="${escapeHtml(v.id)}">
-                                           <span>Give</span>
-                                         </label>`
-                                      : ''
-                                  }
-                                  <button type="button" class="btn btn-sm btn-ghost" data-action="open-modal" data-modal="vaccine-form" data-id="${escapeHtml(v.id)}" aria-label="Edit ${escapeHtml(v.name)}">
-                                    ${icon('edit')} Edit
-                                  </button>
-                                  <button type="button" class="btn btn-sm btn-ghost btn-danger-ghost" data-action="delete-item" data-list="vaccines" data-item-id="${escapeHtml(v.id)}" data-label="${escapeHtml(v.name)}" aria-label="Delete ${escapeHtml(v.name)}">
-                                    ${icon('trash')}
-                                  </button>
-                                </div>`
-                             : ''
-                         }
+                         <div class="summary-vax-details">
+                           ${v.dateGiven ? `<span class="tabular"><strong>Given: ${escapeHtml(formatDate(v.dateGiven, df))}</strong></span>` : ''}
+                           ${v.nextDueDate ? `<span class="tabular">Prior Due: ${escapeHtml(formatDateDash(v.nextDueDate))}</span>` : ''}
+                           ${v.vetClinic ? `<span>${escapeHtml(v.vetClinic)}</span>` : ''}
+                           ${v.brand ? `<span>${escapeHtml(v.brand)}${v.lotNumber ? ` (${escapeHtml(v.lotNumber)})` : ''}</span>` : ''}
+                         </div>
+                         ${v.notes ? `<div class="summary-vax-notes field-hint">${escapeHtml(v.notes)}</div>` : ''}
                        </div>`;
                    })
                    .join('')}

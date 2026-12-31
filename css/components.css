@@ -667,20 +667,52 @@
 
 .summary-vax-row {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 6px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: var(--bg-surface-muted);
   border: 1px solid var(--border-subtle);
 }
 
+.summary-vax-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
 .summary-vax-title {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vax-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.summary-vax-details {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.summary-vax-notes {
+  width: 100%;
 }
 
 .vax-next-inline {
