@@ -112,7 +112,7 @@ export function addDaysISO(iso, days) {
 
 /**
  * Format an ISO date string according to user preference.
- * Default is unambiguous dd/mmm/yyyy (e.g., 21/Dec/2026).
+ * Default is concise unambiguous dd mmm yy (e.g., 21 Dec 26).
  * @param {string | undefined | null} iso
  * @param {'DMY_MMM' | 'US' | 'EU' | 'ISO'} [format]
  */
@@ -120,13 +120,14 @@ export function formatDate(iso, format = 'DMY_MMM') {
   const dt = parseISODate(iso);
   if (!dt) return '—';
   const y = dt.getFullYear();
+  const yy = String(y).slice(-2);
   const m = String(dt.getMonth() + 1).padStart(2, '0');
   const d = String(dt.getDate()).padStart(2, '0');
   const mmm = SHORT_MONTHS[dt.getMonth()];
   if (format === 'US') return `${m}/${d}/${y}`;
   if (format === 'EU') return `${d}/${m}/${y}`;
   if (format === 'ISO') return `${y}/${m}/${d}`;
-  return `${d}/${mmm}/${y}`;
+  return `${d} ${mmm} ${yy}`;
 }
 
 /**
@@ -206,6 +207,8 @@ export function formatCurrency(amount, currency = 'USD') {
   }
 }
 
+export const REMINDER_HORIZON_DAYS = 5;
+
 /**
  * Classify a due date into status metadata.
  * @param {string | undefined | null} dueISO
@@ -229,7 +232,7 @@ export function getDueStatus(dueISO, baseISO = todayISO()) {
   if (days === 0) {
     return { code: 'soon', label: 'Due today', badgeClass: 'badge-danger', days: 0 };
   }
-  if (days <= 30) {
+  if (days <= REMINDER_HORIZON_DAYS) {
     return { code: 'soon', label: `Due in ${days}d`, badgeClass: 'badge-warn', days };
   }
   return { code: 'ok', label: 'Current', badgeClass: 'badge-ok', days };
@@ -315,11 +318,12 @@ export function computeTravelWindows(trip, baseISO = todayISO()) {
 }
 
 /**
- * Collect all unified reminders across a list of pets.
+ * Collect unified reminders across a list of pets within the reminder window (default: overdue + next 5 days).
  * @param {Array<object>} pets
  * @param {string} [baseISO]
+ * @param {number} [maxDays]
  */
-export function collectReminders(pets, baseISO = todayISO()) {
+export function collectReminders(pets, baseISO = todayISO(), maxDays = REMINDER_HORIZON_DAYS) {
   const items = [];
   for (const pet of pets) {
     // Group vaccines by family (irrespective of vet clinic) and keep only the latest dose per family
@@ -443,7 +447,9 @@ export function collectReminders(pets, baseISO = todayISO()) {
       }
     }
   }
-  return items.sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999));
+  return items
+    .filter((item) => item.days !== null && item.days <= maxDays)
+    .sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999));
 }
 
 /**
@@ -564,7 +570,7 @@ export function safeMapsHref(address) {
 }
 
 /**
- * Format an ISO date string strictly as dd-mmm-yyyy (e.g., 15-Jan-2027).
+ * Format an ISO date string concisely as dd mmm yy (e.g., 15 Jan 27).
  * @param {string | undefined | null} iso
  */
 export function formatDateDash(iso) {
@@ -572,8 +578,8 @@ export function formatDateDash(iso) {
   if (!dt) return '—';
   const d = String(dt.getDate()).padStart(2, '0');
   const mmm = SHORT_MONTHS[dt.getMonth()];
-  const y = dt.getFullYear();
-  return `${d}-${mmm}-${y}`;
+  const yy = String(dt.getFullYear()).slice(-2);
+  return `${d} ${mmm} ${yy}`;
 }
 
 export function normalizeVaccineFamily(name) {

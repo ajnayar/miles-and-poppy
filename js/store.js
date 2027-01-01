@@ -131,6 +131,14 @@ export const store = {
   activeView: 'overview', // overview | health | ask-vet | boarding | finance | reminders | passport | settings
   healthSubTab: 'vaccines', // vaccines | meds | visits
   vaccineCompletedSort: 'date', // date | type
+  healthExpandedSections: {
+    activeVaccs: true,
+    completedVaccs: false,
+    weightChart: true,
+    visits: false,
+    preventatives: true,
+    meds: false,
+  },
   navMenuOpen: false,
   financeYearFilter: String(new Date().getFullYear()), // YYYY | all
   financeExpandedCategory: null, // expanded category name or null

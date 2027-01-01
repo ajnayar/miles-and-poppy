@@ -20,7 +20,7 @@
 
 const CONFIG = {
   ROOT_FOLDER_NAME: 'Family-Pet-Hub',
-  ALERT_LEAD_DAYS: [30, 7, 1, 0], // Also alerts on overdue (< 0 days, capped weekly)
+  ALERT_LEAD_DAYS: [5, 3, 1, 0], // Alerts within the next 5 days + overdue (< 0 days, capped weekly)
   CALENDAR_SYNC_HORIZON_DAYS: 120,
   TRIGGER_HOUR_LOCAL: 8, // 8:00 AM daily
 };

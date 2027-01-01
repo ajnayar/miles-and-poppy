@@ -15,9 +15,7 @@ export function renderRemindersView(store) {
       : all.filter((r) => r.petId === remindersFilter);
 
   const overdue = filtered.filter((r) => r.days !== null && r.days < 0);
-  const week = filtered.filter((r) => r.days !== null && r.days >= 0 && r.days <= 7);
-  const month = filtered.filter((r) => r.days !== null && r.days > 7 && r.days <= 30);
-  const later = filtered.filter((r) => r.days !== null && r.days > 30);
+  const dueSoon = filtered.filter((r) => r.days !== null && r.days >= 0 && r.days <= 5);
 
   const expandedGroups = store.remindersExpandedGroups || {};
 
@@ -27,7 +25,7 @@ export function renderRemindersView(store) {
         <div class="eyebrow">Schedules &amp; Follow-Ups</div>
         <h1>Reminders &amp; Calendar Sync</h1>
         <p class="secondary" style="margin-top:4px;">
-          Vaccinations, monthly preventatives, vet follow-ups, boarding check-ins, and international travel windows.
+          Showing items due within the next <strong>5 days</strong> (plus overdue).
         </p>
       </div>
       <div class="page-header-actions">
@@ -56,17 +54,24 @@ export function renderRemindersView(store) {
         .join('')}
     </div>
 
-    ${renderReminderGroup('overdue', 'Overdue', overdue, 'badge-danger', settings.dateFormat, true, false)}
-    ${renderReminderGroup('week', 'Due Within 7 Days', week, 'badge-warn', settings.dateFormat, Boolean(expandedGroups.week), true)}
-    ${renderReminderGroup('month', 'Due Within 30 Days', month, 'badge-gold', settings.dateFormat, Boolean(expandedGroups.month), true)}
-    ${renderReminderGroup('later', 'Upcoming (30+ Days)', later, 'badge-ok', settings.dateFormat, Boolean(expandedGroups.later), true)}
+    ${
+      overdue.length === 0 && dueSoon.length === 0
+        ? `<section class="card empty-state">
+             <h2>All Caught Up</h2>
+             <p style="margin-top:6px;">No overdue items or reminders due within the next 5 days.</p>
+           </section>`
+        : `
+          ${renderReminderGroup('overdue', 'Overdue', overdue, 'badge-danger', settings.dateFormat, true, false)}
+          ${renderReminderGroup('soon5', 'Due Within 5 Days', dueSoon, 'badge-warn', settings.dateFormat, Boolean(expandedGroups.soon5), true)}
+        `
+    }
 
     <section class="card">
       <div class="card-header">
         <div>
           <h2>Per-Household Automated Alerts (Google Apps Script · $0)</h2>
           <p class="card-subtitle">
-            <code>apps-script/Reminders.gs</code> scans each household folder daily, emails only that household’s owners at <strong>30, 7, and 1 day</strong> before due (plus overdue), and syncs events to Google Calendar for native iOS &amp; Android push alerts.
+            <code>apps-script/Reminders.gs</code> scans each household folder daily, emails only that household’s owners within <strong>5 days</strong> before due (5, 3, 1 day &amp; due day, plus overdue), and syncs events to Google Calendar for native iOS &amp; Android push alerts.
           </p>
         </div>
       </div>

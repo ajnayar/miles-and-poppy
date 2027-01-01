@@ -106,7 +106,7 @@ export function renderSettingsView(store) {
           <div class="field">
             <label for="set-date-format">Date Display Format</label>
             <select id="set-date-format" data-setting="dateFormat">
-              <option value="DMY_MMM" ${settings.dateFormat === 'DMY_MMM' ? 'selected' : ''}>DD/MMM/YYYY (21/Dec/2026 — Default)</option>
+              <option value="DMY_MMM" ${settings.dateFormat === 'DMY_MMM' ? 'selected' : ''}>DD MMM YY (21 Dec 26 — Default)</option>
               <option value="ISO" ${settings.dateFormat === 'ISO' ? 'selected' : ''}>YYYY/MM/DD (2026/12/21 — ISO)</option>
               <option value="US" ${settings.dateFormat === 'US' ? 'selected' : ''}>MM/DD/YYYY (12/21/2026 — US)</option>
               <option value="EU" ${settings.dateFormat === 'EU' ? 'selected' : ''}>DD/MM/YYYY (21/12/2026 — Numeric)</option>

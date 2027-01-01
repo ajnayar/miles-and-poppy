@@ -50,14 +50,14 @@ test('escapeHtml neutralizes XSS payloads', () => {
   assert.equal(clean, '&lt;img src=x onerror=&quot;alert(&#39;xss&#39;)&quot;&gt;&amp;');
 });
 
-test('timezone-safe date math, yyyy/mm/dd ISO storage, and dd/mmm/yyyy display', () => {
+test('timezone-safe date math, yyyy/mm/dd ISO storage, and dd mmm yy display', () => {
   assert.equal(daysUntil('2026/12/20', '2026/12/15'), 5);
   assert.equal(daysUntil('2026-12-10', '2026/12/15'), -5);
   assert.equal(addDaysISO('2026/12/15', 10), '2026/12/25');
   assert.equal(normalizeStorageDate('2026-12-21'), '2026/12/21');
   assert.equal(parseISODate('2026/02/31'), null); // rejects impossible calendar dates
-  assert.equal(formatDate('2026/12/21'), '21/Dec/2026');
-  assert.equal(formatDate('2026/12/21', 'DMY_MMM'), '21/Dec/2026');
+  assert.equal(formatDate('2026/12/21'), '21 Dec 26');
+  assert.equal(formatDate('2026/12/21', 'DMY_MMM'), '21 Dec 26');
   assert.equal(formatDate('2026/12/21', 'US'), '12/21/2026');
   assert.equal(formatDate('2026/12/21', 'EU'), '21/12/2026');
   assert.equal(formatDate('2026/12/21', 'ISO'), '2026/12/21');
@@ -72,9 +72,10 @@ test('unit conversions between lbs and kg round-trip cleanly', () => {
   assert.equal(formatWeight(70.5, 'kg'), '32.0 kg');
 });
 
-test('due status badges classify overdue, soon, current, and optional blank due dates', () => {
+test('due status badges classify overdue, soon (<=5d), current, and optional blank due dates', () => {
   assert.equal(getDueStatus('2026/12/10', '2026/12/15').code, 'overdue');
   assert.equal(getDueStatus('2026/12/20', '2026/12/15').code, 'soon');
+  assert.equal(getDueStatus('2026/12/21', '2026/12/15').code, 'ok');
   assert.equal(getDueStatus('2027/06/01', '2026/12/15').code, 'ok');
   assert.equal(getDueStatus('', '2026/12/15').code, 'none');
   assert.equal(getDueStatus('', '2026/12/15').label, 'Completed / N/A');
@@ -143,7 +144,7 @@ test('collectReminders skips blank optional Next Due Dates and buildICS handles 
     dateGiven: '2026/05/01',
     nextDueDate: '',
   });
-  const reminders = collectReminders(demo.pets);
+  const reminders = collectReminders(demo.pets, undefined, Infinity);
   assert.ok(!reminders.some((r) => r.id.includes('vac_puppy_1')));
   assert.ok(reminders.length >= 6);
 
@@ -170,9 +171,9 @@ test('buildPassportMRZ and getEffectivePassportId work cleanly', () => {
   assert.equal(autoId, 'MP-MILES-2023-9201');
 });
 
-test('formatDateDash formats ISO dates as dd-mmm-yyyy', () => {
-  assert.equal(formatDateDash('2026/01/05'), '05-Jan-2026');
-  assert.equal(formatDateDash('2027-11-22'), '22-Nov-2027');
+test('formatDateDash formats ISO dates as dd mmm yy', () => {
+  assert.equal(formatDateDash('2026/01/05'), '05 Jan 26');
+  assert.equal(formatDateDash('2027-11-22'), '22 Nov 27');
   assert.equal(formatDateDash(''), '—');
 });
 
@@ -551,10 +552,14 @@ test('collectReminders removes superseded earlier clinic reminders when a newer 
     ],
   };
 
-  const rems = collectReminders([pet], '2026/12/23');
-  assert.equal(rems.length, 3);
-  assert.ok(rems.every((r) => r.days > 0));
-  assert.ok(rems.every((r) => r.notes.includes('Radnor Vet')));
+  // Default 5-day window: no items due within 5 days (superseded overdue Bryn Mawr shots are removed)
+  assert.equal(collectReminders([pet], '2026/12/23').length, 0);
+
+  // Full horizon: only the 3 Radnor Vet shots remain (earlier Bryn Mawr shots & attended follow-up removed)
+  const remsAll = collectReminders([pet], '2026/12/23', Infinity);
+  assert.equal(remsAll.length, 3);
+  assert.ok(remsAll.every((r) => r.days > 0));
+  assert.ok(remsAll.every((r) => r.notes.includes('Radnor Vet')));
 });
 
 test('formatMicrochip breaks microchip numbers into readable groups of 3 or 4', () => {
@@ -578,14 +583,35 @@ test('collectReminders and getSummaryVaccines suppress Optional Not Give vaccine
     ],
   };
 
-  const rems = collectReminders([pet], '2026/12/29');
-  assert.equal(rems.length, 1);
-  assert.equal(rems[0].title, 'Rabies (3-Year) booster');
+  assert.equal(collectReminders([pet], '2026/12/29').length, 0);
+  const remsAll = collectReminders([pet], '2026/12/29', Infinity);
+  assert.equal(remsAll.length, 1);
+  assert.equal(remsAll[0].title, 'Rabies (3-Year) booster');
 
   const summary = getSummaryVaccines(pet, '2026/12/29');
   const skipped = summary.filter((v) => v._isSkipped);
   assert.equal(skipped.length, 2);
   assert.ok(skipped.every((v) => v._isOptional && !v._isActive));
+});
+
+test('collectReminders only returns events overdue or due within the next 5 days by default', () => {
+  const pet = {
+    id: 'p_miles',
+    name: 'Miles',
+    householdId: 'hh_ours',
+    householdName: 'Our Household',
+    preventatives: [
+      { id: 'p_over', name: 'Overdue Med', frequency: 'Monthly', nextDueDate: '2026/12/30' },
+      { id: 'p_in5', name: 'Simparica Trio', frequency: 'Monthly', nextDueDate: '2027/01/05' },
+      { id: 'p_day6', name: 'Too Far Med', frequency: 'Monthly', nextDueDate: '2027/01/06' },
+      { id: 'p_day40', name: 'Way Later Med', frequency: 'Monthly', nextDueDate: '2027/02/10' },
+    ],
+  };
+  const rems = collectReminders([pet], '2026/12/31');
+  assert.deepEqual(
+    rems.map((r) => r.sourceId),
+    ['p_over', 'p_in5']
+  );
 });
 
 test('getEffectiveVaccineStatus and getVaccinesForYearBucket mark earlier Bordetella doses as Renewed when a newer dose is Active', () => {

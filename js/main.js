@@ -124,7 +124,7 @@ function renderApp() {
 
   const activePet = getActivePet();
   const urgentCount = collectReminders(store.pets).filter(
-    (r) => r.days !== null && r.days <= 7
+    (r) => r.days !== null && r.days <= 5
   ).length;
   const openQuestionsCount = store.pets.reduce(
     (sum, p) => sum + (p.vetQuestions || []).filter((q) => !q.answered).length,
@@ -464,6 +464,16 @@ function attachGlobalListeners() {
       if (action === 'vaccine-completed-sort') {
         store.vaccineCompletedSort = btn.dataset.sort === 'type' ? 'type' : 'date';
         notify();
+        return;
+      }
+
+      if (action === 'toggle-health-section') {
+        const key = btn.dataset.section;
+        if (key) {
+          store.healthExpandedSections = store.healthExpandedSections || {};
+          store.healthExpandedSections[key] = !store.healthExpandedSections[key];
+          notify();
+        }
         return;
       }
 
