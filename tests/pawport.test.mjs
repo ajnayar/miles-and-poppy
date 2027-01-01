@@ -23,6 +23,7 @@ import {
   getEffectivePassportId,
   getEffectiveVaccineStatus,
   getHealthYearTabs,
+  getLatestRabiesVaxNumber,
   getOtherVaccineClinics,
   getPendingInsurancePrompt,
   getSummaryVaccines,
@@ -666,6 +667,24 @@ test('splitVaccinesActiveAndCompleted separates Presently Active and Completed d
     byType.completed.map((v) => v.id),
     ['v_bord_old', 'v_puppy', 'v_lepto']
   );
+});
+
+test('getLatestRabiesVaxNumber returns latest Rabies tag number or falls back to lotNumber', () => {
+  const miles = {
+    vaccines: [
+      { id: 'v1', name: 'Rabies (1-Year)', dateGiven: '2024/11/18', lotNumber: '717316', notes: 'Rabies Tag No. 352075; Dr. Righi' },
+      { id: 'v2', name: 'Rabies (3-Year)', dateGiven: '2025/11/20', lotNumber: '18656', notes: 'Rabies Tag No. 41718; Lot Exp 01/16/27' },
+    ],
+  };
+  assert.equal(getLatestRabiesVaxNumber(miles), '41718');
+
+  const lotFallback = {
+    vaccines: [
+      { id: 'v3', name: 'Rabies (3-Year)', dateGiven: '2026/01/10', lotNumber: 'LOT-9981', notes: 'Given at annual visit' },
+    ],
+  };
+  assert.equal(getLatestRabiesVaxNumber(lotFallback), 'LOT-9981');
+  assert.equal(getLatestRabiesVaxNumber({ vaccines: [] }), '');
 });
 
 

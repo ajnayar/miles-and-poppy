@@ -1,6 +1,9 @@
 /* ==========================================================================
-   Family Home Screen — Big Photo-Cards (Miles & Poppy + Newly Added Pets)
-   Zero household group clutter; top + Add Pet button; owners shown per pet.
+   Family Home Screen — Clean Big Photo-Cards (Miles & Poppy + Added Pets)
+   - Top-left (? Ask the Vet) & Top-right (Bell Reminders) corner badges
+   - Full-width dynamically sized 15-digit Microchip overlay
+   - Latest Rabies Vax # & License row
+   - Owners & Phone icon with fixed-column aligned rows (1 owner per line)
    ========================================================================== */
 
 import { icon } from '../icons.js';
@@ -10,6 +13,7 @@ import {
   escapeHtml,
   formatAge,
   formatMicrochip,
+  getLatestRabiesVaxNumber,
 } from '../utils.js';
 
 function getPetPendingAlert(pet) {
@@ -33,47 +37,38 @@ function hasCustomPhoto(pet) {
   return Boolean(url && !url.endsWith('icon.svg'));
 }
 
+function getOwnerRows(pet) {
+  const contacts = Array.isArray(pet.ownerContacts) ? pet.ownerContacts.filter((c) => c?.name) : [];
+  if (contacts.length) {
+    return contacts.map((c) => ({
+      name: String(c.name || '').trim(),
+      phone: String(c.phone || '').trim(),
+    }));
+  }
+  const owners = Array.isArray(pet.owners) ? pet.owners.filter(Boolean) : [];
+  if (owners.length) {
+    const fallbackPhone = String(pet.passport?.ownerPhone || '').trim();
+    return owners.map((name, idx) => ({
+      name: String(name).trim(),
+      phone: idx === 0 ? fallbackPhone : '',
+    }));
+  }
+  return [];
+}
+
 export function renderOverviewView(store) {
   const { settings, user, households } = store;
   const pets = sortPetsForViewer(store.pets, user, households, settings.deviceOwner);
   const activePet = getActivePet() || pets[0] || null;
   const editableHouseholds = getEditableHouseholds();
   const canAdd = editableHouseholds.length > 0;
-  const activeIdx = Math.max(0, pets.findIndex((p) => p.id === activePet?.id));
+  const showToolbar = pets.length > 1 || store.mode === 'drive';
 
   return `
     <header class="page-header">
       <div>
         <div class="eyebrow">Family Pet Hub</div>
         <h1>Miles &amp; Poppy</h1>
-        <p class="secondary" style="margin-top:4px;">
-          Tap the highlighted pet again to open their Health Hub, or slide to the next pet.
-        </p>
-      </div>
-      <div class="page-header-actions">
-        <label for="hub-device-owner" class="sr-only">Phone Owner Default Pet</label>
-        <select id="hub-device-owner" class="pet-switcher-select" data-setting="deviceOwner" aria-label="Default pet for this phone" title="Choose whose phone this is (defaults Miles vs Poppy)">
-          <option value="" ${!settings.deviceOwner ? 'selected' : ''}>Phone: Auto-Detect</option>
-          <option value="Ajay" ${settings.deviceOwner === 'Ajay' ? 'selected' : ''}>Ajay (Default: Miles)</option>
-          <option value="Meg" ${settings.deviceOwner === 'Meg' ? 'selected' : ''}>Meg (Default: Miles)</option>
-          <option value="Priya" ${settings.deviceOwner === 'Priya' ? 'selected' : ''}>Priya (Default: Poppy)</option>
-          <option value="Binoy" ${settings.deviceOwner === 'Binoy' ? 'selected' : ''}>Binoy (Default: Poppy)</option>
-          <option value="Zoya" ${settings.deviceOwner === 'Zoya' ? 'selected' : ''}>Zoya (Default: Poppy)</option>
-        </select>
-        ${
-          canAdd
-            ? `<button type="button" class="btn btn-primary" data-action="open-modal" data-modal="pet-form">
-                 ${icon('plus')} Add Pet
-               </button>`
-            : ''
-        }
-        ${
-          store.mode === 'drive'
-            ? `<button type="button" class="btn" data-action="sync-drive" ${store.syncing ? 'disabled' : ''}>
-                 ${icon('refresh')} ${store.syncing ? 'Syncing…' : 'Sync'}
-               </button>`
-            : ''
-        }
       </div>
     </header>
 
@@ -117,19 +112,27 @@ export function renderOverviewView(store) {
       pets.length
         ? `<section class="pet-carousel-section" aria-label="Family pets selector">
              ${
-               pets.length > 1
+               showToolbar
                  ? `<div class="pet-carousel-toolbar">
-                      <span class="secondary" style="font-size:0.85rem;">
-                        Selected: <strong>${escapeHtml(activePet?.name || '')}</strong> (${activeIdx + 1} of ${pets.length}) — tap card again to open Health Hub
-                      </span>
-                      <div class="pet-carousel-arrows">
-                        <button type="button" class="btn btn-icon btn-sm" data-action="carousel-step" data-dir="-1" aria-label="Previous pet">
-                          ${icon('chevronLeft')}
-                        </button>
-                        <button type="button" class="btn btn-icon btn-sm" data-action="carousel-step" data-dir="1" aria-label="Next pet">
-                          ${icon('chevronRight')}
-                        </button>
-                      </div>
+                      ${
+                        pets.length > 1
+                          ? `<div class="pet-carousel-arrows">
+                               <button type="button" class="btn btn-icon btn-sm" data-action="carousel-step" data-dir="-1" aria-label="Previous pet">
+                                 ${icon('chevronLeft')}
+                               </button>
+                               <button type="button" class="btn btn-icon btn-sm" data-action="carousel-step" data-dir="1" aria-label="Next pet">
+                                 ${icon('chevronRight')}
+                               </button>
+                             </div>`
+                          : '<div></div>'
+                      }
+                      ${
+                        store.mode === 'drive'
+                          ? `<button type="button" class="btn btn-sm" data-action="sync-drive" ${store.syncing ? 'disabled' : ''}>
+                               ${icon('refresh')} ${store.syncing ? 'Syncing…' : 'Sync'}
+                             </button>`
+                          : ''
+                      }
                     </div>`
                  : ''
              }
@@ -141,12 +144,13 @@ export function renderOverviewView(store) {
                    const alert = getPetPendingAlert(pet);
                    const photoReady = hasCustomPhoto(pet);
                    const initial = (pet.name || 'P').trim().charAt(0).toUpperCase();
-                   const owners = Array.isArray(pet.owners) && pet.owners.length ? pet.owners : [];
                    const age = formatAge(pet.dob);
                    const subParts = [
                      pet.breed || pet.species || 'Dog',
                      age !== '—' ? age : '',
                    ].filter(Boolean);
+                   const rabiesVaxNum = getLatestRabiesVaxNumber(pet);
+                   const ownerRows = getOwnerRows(pet);
 
                    return `
                      <article
@@ -177,7 +181,7 @@ export function renderOverviewView(store) {
                            }
                            ${
                              pet.passport?.microchipNumber || pet.passport?.cityLicense
-                               ? `<div class="pet-photo-chip-bar" aria-label="Microchip and License">
+                               ? `<div class="pet-photo-chip-bar" aria-label="Microchip number">
                                     <span class="pet-photo-chip-label">${pet.passport?.microchipNumber ? 'MICROCHIP' : 'LICENSE'}</span>
                                     <span class="pet-photo-chip-num tabular">${escapeHtml(pet.passport?.microchipNumber ? formatMicrochip(pet.passport.microchipNumber) : pet.passport?.cityLicense)}</span>
                                   </div>`
@@ -228,43 +232,37 @@ export function renderOverviewView(store) {
                          <div class="pet-photo-title-row">
                            <span class="pet-photo-name">${escapeHtml(pet.name)}</span>
                            <span class="badge ${isSelected ? 'badge-gold' : 'badge-neutral'}">
-                             ${isSelected ? 'Selected · Open &rarr;' : 'Tap to select'}
+                             ${isSelected ? 'Open &rarr;' : 'Select'}
                            </span>
                          </div>
                          <div class="pet-photo-sub">
                            ${escapeHtml(subParts.join(' · ') || 'Tap to add breed, birthday & medical details')}
                          </div>
                          ${
-                           pet.passport?.cityLicense || pet.passport?.microchipNumber
+                           rabiesVaxNum || pet.passport?.cityLicense
                              ? `<div class="pet-photo-id-row">
-                                  ${pet.passport?.microchipNumber ? `<span><strong>Chip:</strong> <span class="mono">${escapeHtml(formatMicrochip(pet.passport.microchipNumber))}</span></span>` : ''}
+                                  ${rabiesVaxNum ? `<span><strong>Rabies Vax #:</strong> <span class="mono">${escapeHtml(rabiesVaxNum)}</span></span>` : ''}
                                   ${pet.passport?.cityLicense ? `<span><strong>License:</strong> <span class="mono">${escapeHtml(pet.passport.cityLicense)}</span></span>` : ''}
                                 </div>`
                              : ''
                          }
                          <div class="pet-photo-owners">
-                           <span class="pet-photo-owners-label">Owners &amp; Phone</span>
-                           ${(() => {
-                             const contacts = Array.isArray(pet.ownerContacts) ? pet.ownerContacts : [];
-                             if (contacts.length) {
-                               return contacts
-                                 .map(
-                                   (c) =>
-                                     `<span class="badge badge-neutral">${escapeHtml(c.name)}${c.phone ? ` · ${escapeHtml(c.phone)}` : ''}</span>`
-                                 )
-                                 .join('');
-                             }
-                             if (owners.length) {
-                               const fallbackPhone = pet.passport?.ownerPhone ? ` · ${pet.passport.ownerPhone}` : '';
-                               return owners
-                                 .map(
-                                   (o, idx) =>
-                                     `<span class="badge badge-neutral">${escapeHtml(o)}${idx === 0 ? escapeHtml(fallbackPhone) : ''}</span>`
-                                 )
-                                 .join('');
-                             }
-                             return '<span class="field-hint">Not linked yet</span>';
-                           })()}
+                           <span class="pet-photo-owners-label">
+                             Owners &amp; ${icon('phone', 'owners-phone-icon')}
+                           </span>
+                           ${
+                             ownerRows.length
+                               ? `<div class="pet-owners-grid">
+                                    ${ownerRows
+                                      .map(
+                                        (row) => `
+                                        <span class="pet-owner-name">${escapeHtml(row.name)}</span>
+                                        <span class="pet-owner-phone tabular">${escapeHtml(row.phone || '—')}</span>`
+                                      )
+                                      .join('')}
+                                  </div>`
+                               : '<span class="field-hint">Not linked yet</span>'
+                           }
                          </div>
                        </button>
                      </article>
@@ -293,13 +291,13 @@ export function renderOverviewView(store) {
                  : ''
              }
            </section>`
-        : `<section class="empty-state">
-             <h2>No pets added yet</h2>
-             <p>Tap <strong>+ Add Pet</strong> above to create your first family pet card.</p>
+        : `<section class="card empty-state">
+             <h2>Welcome to Miles &amp; Poppy</h2>
+             <p style="margin-top:6px;">No pets yet. Tap <strong>+ Add Pet</strong> above to create your first pet card.</p>
              ${
                canAdd
-                 ? `<button type="button" class="btn btn-primary" data-action="open-modal" data-modal="pet-form">
-                      ${icon('plus')} Add Pet
+                 ? `<button type="button" class="btn btn-primary" style="margin-top:14px;" data-action="open-modal" data-modal="pet-form">
+                      ${icon('plus')} Add First Pet
                     </button>`
                  : ''
              }

@@ -687,6 +687,25 @@ export function getLatestVaccineByFamily(pet) {
 }
 
 /**
+ * Extract the latest Rabies vaccination tag / certificate / lot number for a pet.
+ * Prioritizes explicit tagNumber, then "Rabies Tag No. ..." in notes, then lotNumber.
+ * @param {object} pet
+ */
+export function getLatestRabiesVaxNumber(pet) {
+  const latestMap = getLatestVaccineByFamily(pet);
+  const rabies = latestMap.get('rabies');
+  if (!rabies) return '';
+  const explicit = String(rabies.rabiesTagNumber || rabies.tagNumber || '').trim();
+  if (explicit) return explicit;
+  const notes = String(rabies.notes || '');
+  const tagMatch =
+    notes.match(/rabies\s*tag\s*(?:no\.?|number|#)?\s*[:#-]?\s*([A-Z0-9-]+)/i) ||
+    notes.match(/\btag\s*(?:no\.?|number|#)\s*[:#-]?\s*([A-Z0-9-]+)/i);
+  if (tagMatch?.[1]) return tagMatch[1].trim();
+  return String(rabies.lotNumber || '').trim();
+}
+
+/**
  * Compute the effective display status for an individual vaccine dose,
  * treating earlier doses in the same vaccine family as Renewed (never Overdue)
  * once a newer dose has been administered.

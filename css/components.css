@@ -539,8 +539,7 @@
 
 .pet-photo-owners {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
   margin-top: auto;
   padding-top: 8px;
@@ -548,12 +547,42 @@
 }
 
 .pet-photo-owners-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ink-muted);
   font-weight: 700;
-  margin-right: 2px;
+}
+
+.owners-phone-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.pet-owners-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 20px;
+  row-gap: 4px;
+  align-items: baseline;
+  font-size: 0.85rem;
+}
+
+.pet-owner-name {
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.pet-owner-phone {
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  white-space: nowrap;
 }
 
 .pet-carousel-dots {
@@ -1563,34 +1592,37 @@
   right: 0;
   bottom: 0;
   z-index: 2;
+  container-type: inline-size;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 12px;
-  background: linear-gradient(180deg, rgba(16, 30, 46, 0.72) 0%, rgba(16, 30, 46, 0.94) 100%);
+  gap: 2px;
+  padding: 6px 10px 8px;
+  background: linear-gradient(180deg, rgba(16, 30, 46, 0.74) 0%, rgba(16, 30, 46, 0.95) 100%);
   border-top: 2px solid rgba(212, 173, 99, 0.85);
   color: #FFFFFF;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
 }
 
 .pet-photo-chip-label {
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   color: #E8C984;
-  flex-shrink: 0;
+  line-height: 1;
 }
 
 .pet-photo-chip-num {
+  width: 100%;
+  text-align: center;
   font-family: var(--font-mono);
-  font-size: clamp(0.95rem, 3.6vw, 1.18rem);
+  font-size: clamp(0.74rem, 4.1vw, 1.24rem);
+  font-size: clamp(0.74rem, 6.4cqi, 1.32rem);
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   color: #FFFFFF;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.2;
 }
 
 .pet-photo-id-row {

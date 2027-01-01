@@ -247,7 +247,7 @@ function renderApp() {
           <div class="topbar-actions">
             ${
               store.activeView === 'overview' && store.households.some((h) => h.canEdit)
-                ? `<button type="button" class="btn btn-primary btn-sm mobile-only-btn" data-action="open-modal" data-modal="pet-form">
+                ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-modal" data-modal="pet-form">
                      ${icon('plus')} Add Pet
                    </button>`
                 : activePet
