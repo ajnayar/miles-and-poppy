@@ -17,6 +17,7 @@ import {
   getEffectivePassportId,
   getEffectiveVaccineStatus,
   getLatestVaccineByFamily,
+  splitVaccinesActiveAndCompleted,
   todayISO,
 } from './utils.js';
 
@@ -91,33 +92,33 @@ function buildPassportSummaryHTML(pet, df, weightUnit, generated) {
     </div>
 
     <div class="ps-section">
-      <h2>Vaccination Records</h2>
+      <h2>Active Vaccination Records</h2>
       <table class="ps-table">
         <thead>
           <tr><th>Vaccine</th><th>Date Given</th><th>Valid Until</th><th>Brand &amp; Lot #</th><th>Clinic</th><th>Status</th></tr>
         </thead>
         <tbody>
-          ${
-            (pet.vaccines || []).length
-              ? (() => {
-                  const latestMap = getLatestVaccineByFamily(pet);
-                  return (pet.vaccines || [])
-                    .map((v) => {
-                      const st = getEffectiveVaccineStatus(v, pet, undefined, latestMap);
-                      const doseSuffix = v.doseStage ? ` (${escapeHtml(v.doseStage)})` : '';
-                      return `<tr>
-                        <td><strong>${escapeHtml(v.name)}</strong>${doseSuffix}</td>
-                        <td>${escapeHtml(formatDate(v.dateGiven, df))}</td>
-                        <td>${v.nextDueDate ? escapeHtml(formatDate(v.nextDueDate, df)) : 'No booster set'}</td>
-                        <td>${escapeHtml(v.brand || '—')} ${v.lotNumber ? `(${escapeHtml(v.lotNumber)})` : ''}</td>
-                        <td>${escapeHtml(v.vetClinic || '—')}</td>
-                        <td>${v.nextDueDate || st.superseded || st.code === 'skipped' ? escapeHtml(st.label) : 'Logged'}</td>
-                      </tr>`;
-                    })
-                    .join('');
-                })()
-              : `<tr><td colspan="6">No vaccination records logged yet.</td></tr>`
-          }
+          ${(() => {
+            const { active } = splitVaccinesActiveAndCompleted(pet);
+            if (!active.length) {
+              return `<tr><td colspan="6">No active vaccination records on file.</td></tr>`;
+            }
+            return active
+              .map((v) => {
+                const st = v._status;
+                const statusLabel = st.code === 'ok' ? 'Active' : st.label;
+                const doseSuffix = v.doseStage ? ` (${escapeHtml(v.doseStage)})` : '';
+                return `<tr>
+                  <td><strong>${escapeHtml(v.name)}</strong>${doseSuffix}</td>
+                  <td>${escapeHtml(formatDate(v.dateGiven, df))}</td>
+                  <td>${v.nextDueDate ? escapeHtml(formatDate(v.nextDueDate, df)) : 'No booster set'}</td>
+                  <td>${escapeHtml(v.brand || '—')} ${v.lotNumber ? `(${escapeHtml(v.lotNumber)})` : ''}</td>
+                  <td>${escapeHtml(v.vetClinic || '—')}</td>
+                  <td>${escapeHtml(statusLabel)}</td>
+                </tr>`;
+              })
+              .join('');
+          })()}
         </tbody>
       </table>
     </div>

@@ -19,6 +19,7 @@ import {
   getEffectiveVaccineStatus,
   getLatestVaccineByFamily,
   safeTelHref,
+  splitVaccinesActiveAndCompleted,
 } from '../utils.js';
 
 function getLatestWeightLbs(pet) {
@@ -94,9 +95,8 @@ function renderBookletTab(pet, editable, settings) {
     (pet.vets || []).find((v) => (v.role || '').toLowerCase().includes('primary')) ||
     (pet.vets || [])[0];
   const erVet = (pet.vets || []).find((v) => (v.role || '').toLowerCase().includes('emergency'));
-  const vaccines = [...(pet.vaccines || [])].sort((a, b) =>
-    (a.nextDueDate || '9999').localeCompare(b.nextDueDate || '9999')
-  );
+  const { active: activeVaccines, completed: completedVaccines } = splitVaccinesActiveAndCompleted(pet);
+  const totalVaccines = activeVaccines.length + completedVaccines.length;
   const hasPhoto = Boolean(pet.photoUrl && !String(pet.photoUrl).endsWith('icon.svg'));
   const updatedStr = pet.updatedAt
     ? formatDate(pet.updatedAt.slice(0, 10), df)
@@ -110,7 +110,7 @@ function renderBookletTab(pet, editable, settings) {
   if (editable && !pp.microchipNumber) {
     missingPrompts.push({ label: '+ Add Microchip #', modal: 'pet-form', petId: pet.id });
   }
-  if (editable && !vaccines.length) {
+  if (editable && !totalVaccines) {
     missingPrompts.push({ label: '+ Log First Vaccine', modal: 'vaccine-form', petId: '' });
   }
   if (editable && !primaryVet) {
@@ -229,7 +229,7 @@ function renderBookletTab(pet, editable, settings) {
         <div class="card-header" style="margin-bottom:10px;">
           <div>
             <div class="p-label">Section IV · Auto-Synced Vaccination Record</div>
-            <h3 style="margin-top:2px;">Immunizations (${vaccines.length})</h3>
+            <h3 style="margin-top:2px;">Active Immunizations (${activeVaccines.length})</h3>
           </div>
           ${
             editable
@@ -240,7 +240,7 @@ function renderBookletTab(pet, editable, settings) {
           }
         </div>
         ${
-          vaccines.length
+          activeVaccines.length
             ? `<div class="table-wrap">
                  <table class="data-table">
                    <thead>
@@ -254,12 +254,11 @@ function renderBookletTab(pet, editable, settings) {
                      </tr>
                    </thead>
                    <tbody>
-                     ${(() => {
-                       const latestMap = getLatestVaccineByFamily(pet);
-                       return vaccines
+                     ${activeVaccines
                        .map((v) => {
-                         const st = getEffectiveVaccineStatus(v, pet, undefined, latestMap);
-                         const statusBadge = `<span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span>`;
+                         const st = v._status;
+                         const badgeLabel = st.code === 'ok' ? 'Active' : st.label;
+                         const badgeClass = st.code === 'ok' ? 'badge-ok' : st.badgeClass;
                          return `
                            <tr>
                              <td>
@@ -269,18 +268,61 @@ function renderBookletTab(pet, editable, settings) {
                              </td>
                              <td class="tabular">${escapeHtml(formatDate(v.dateGiven, df))}</td>
                              <td class="tabular">${v.nextDueDate ? escapeHtml(formatDate(v.nextDueDate, df)) : '—'}</td>
-                             <td>${statusBadge}</td>
+                             <td><span class="badge ${badgeClass}">${escapeHtml(badgeLabel)}</span></td>
                              <td>${escapeHtml(v.brand || '—')}${v.lotNumber ? ` <span class="mono muted">(${escapeHtml(v.lotNumber)})</span>` : ''}</td>
                              <td>${escapeHtml(v.vetClinic || '—')}</td>
                            </tr>
                          `;
                        })
-                       .join('');
-                     })()}
+                       .join('')}
                    </tbody>
                  </table>
                </div>`
-            : `<p class="muted" style="font-size:0.88rem;">No vaccinations logged yet — add any vaccine in the Health Hub or via <strong>+ Log Vaccine</strong> and it will automatically stamp onto this passport.</p>`
+            : `<p class="muted" style="font-size:0.88rem;">No active vaccinations currently on file — add any vaccine in the Health Hub or via <strong>+ Log Vaccine</strong> and it will automatically stamp onto this passport.</p>`
+        }
+
+        ${
+          completedVaccines.length
+            ? `<details class="passport-completed-details">
+                 <summary class="passport-completed-summary">
+                   <span>Completed &amp; Past Vaccinations (${completedVaccines.length})</span>
+                   <span class="passport-completed-hint" aria-hidden="true"></span>
+                 </summary>
+                 <div class="table-wrap" style="margin-top:10px;">
+                   <table class="data-table">
+                     <thead>
+                       <tr>
+                         <th>Vaccine</th>
+                         <th>Given</th>
+                         <th>Prior Valid Until</th>
+                         <th>Status</th>
+                         <th>Brand / Lot #</th>
+                         <th>Veterinarian / Clinic</th>
+                       </tr>
+                     </thead>
+                     <tbody>
+                       ${completedVaccines
+                         .map((v) => {
+                           return `
+                             <tr>
+                               <td>
+                                 <strong>${escapeHtml(v.name)}</strong>
+                                 ${v.doseStage ? `<div class="field-hint">${escapeHtml(v.doseStage)}</div>` : ''}
+                               </td>
+                               <td class="tabular">${escapeHtml(formatDate(v.dateGiven, df))}</td>
+                               <td class="tabular">${v.nextDueDate ? escapeHtml(formatDate(v.nextDueDate, df)) : '—'}</td>
+                               <td><span class="badge badge-neutral">${escapeHtml(v._completedLabel)}</span></td>
+                               <td>${escapeHtml(v.brand || '—')}${v.lotNumber ? ` <span class="mono muted">(${escapeHtml(v.lotNumber)})</span>` : ''}</td>
+                               <td>${escapeHtml(v.vetClinic || '—')}</td>
+                             </tr>
+                           `;
+                         })
+                         .join('')}
+                     </tbody>
+                   </table>
+                 </div>
+               </details>`
+            : ''
         }
       </div>
 

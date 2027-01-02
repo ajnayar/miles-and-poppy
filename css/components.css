@@ -2011,4 +2011,38 @@
   margin-top: 14px;
 }
 
+.passport-completed-details {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+
+.passport-completed-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.passport-completed-summary::-webkit-details-marker {
+  display: none;
+}
+
+.passport-completed-hint::after {
+  content: 'Show ▾';
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.passport-completed-details[open] .passport-completed-hint::after {
+  content: 'Hide ▴';
+}
+
 
